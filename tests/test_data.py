@@ -340,9 +340,7 @@ def test_index_from_file(corpus_file):
 
 needs_pack = pytest.mark.skipif(not PACK.exists(), reason="course pack not downloaded")
 
-
-@pytest.mark.slow
-@needs_pack
+@pytest.mark.pack
 def test_course_pack_loads_with_expected_sizes():
     assert len(BaseIndex(load_jsonl(PACK / "corpus.jsonl", Document))) == 3882
     assert len(BaseIndex(load_jsonl(PACK / "questions_dev.jsonl", Question))) == 300
@@ -350,8 +348,7 @@ def test_course_pack_loads_with_expected_sizes():
     assert len(BaseIndex(load_jsonl(PACK / "labels_dev.jsonl", Label))) == 300
 
 
-@pytest.mark.slow
-@needs_pack
+@pytest.mark.pack
 def test_course_pack_is_internally_consistent():
     corpus = BaseIndex(load_jsonl(PACK / "corpus.jsonl", Document))
     questions = BaseIndex(load_jsonl(PACK / "questions_dev.jsonl", Question))
@@ -367,16 +364,14 @@ def test_course_pack_is_internally_consistent():
             assert 0 <= sentence_index < len(corpus[doc_id].sentences)
 
 
-@pytest.mark.slow
-@needs_pack
+@pytest.mark.pack
 def test_dev_and_hidden_questions_do_not_overlap():
     dev = load_jsonl(PACK / "questions_dev.jsonl", Question)
     hidden = load_jsonl(PACK / "questions_hidden.jsonl", Question)
     assert not {q.qid for q in dev} & {q.qid for q in hidden}
 
 
-@pytest.mark.slow
-@needs_pack
+@pytest.mark.pack
 @pytest.mark.skipif(not (STARTER / "score.py").exists(), reason="starter scorer not present")
 def test_written_predictions_pass_the_official_validator(tmp_path):
     """End to end: a file produced by write_jsonl is accepted by score.py --validate-only."""
