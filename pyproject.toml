@@ -33,7 +33,8 @@ ignore = ["E501"]  # line length is handled by the formatter
 testpaths = ["tests"]
 addopts = "-ra --strict-markers -m 'not slow'"
 markers = [
-    "slow: needs a model or the full corpus; excluded by default and in CI",
+    "pack: reads the real course pack in data/course_pack_v1",
+    "slow: needs a model; excluded by default and in CI",
 ]
 
 [tool.mypy]
