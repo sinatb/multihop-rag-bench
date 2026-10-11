@@ -8,6 +8,7 @@ from mhragbench.data.schema import Record
 M = TypeVar("M", bound=Record)
 T = TypeVar("T", bound=BaseModel)
 
+
 def load_jsonl(path: str, model: type[T]) -> list[T]:
     """
     Given a path to a JSONL file and a pydantic model class, load the file and return a list of model instances.
@@ -22,6 +23,7 @@ def load_jsonl(path: str, model: type[T]) -> list[T]:
             records.append(record)
     return records
 
+
 def write_jsonl(path: str, records: list[T]) -> None:
     """
     Write a list of pydantic model instances to a JSONL file at the given path.
@@ -32,15 +34,15 @@ def write_jsonl(path: str, records: list[T]) -> None:
             line = json.dumps(data, ensure_ascii=False)
             f.write(line + "\n")
 
-class BaseIndex(Generic[M]):
 
-    def __init__(self, items : list[M]):
+class BaseIndex(Generic[M]):
+    def __init__(self, items: list[M]):
         self.items = items
         self.item_ids = [item.key for item in self.items]
-        self._index = {item.key : i for i, item in enumerate(self.items)}
+        self._index = {item.key: i for i, item in enumerate(self.items)}
         if len(self._index) != len(self.items):
             raise ValueError("duplicate key in Index")
-    
+
     def __len__(self):
         return len(self.items)
 

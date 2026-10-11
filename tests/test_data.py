@@ -340,6 +340,7 @@ def test_index_from_file(corpus_file):
 
 needs_pack = pytest.mark.skipif(not PACK.exists(), reason="course pack not downloaded")
 
+
 @pytest.mark.pack
 def test_course_pack_loads_with_expected_sizes():
     assert len(BaseIndex(load_jsonl(PACK / "corpus.jsonl", Document))) == 3882
