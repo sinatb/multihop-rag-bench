@@ -1,31 +1,42 @@
-from typing import Any
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+    key_field : ClassVar[str]
+    
+    @property
+    def key(self) -> str:
+        return getattr(self, self.key_field)
 
+    
 class Question(Record):
+    key_field : ClassVar[str] = "qid"
     qid : str
     question : str
     type : str
 
 class Document(Record):
+    key_field : ClassVar[str] = "doc_id"
     doc_id : str
     title : str
     text : str
     sentences : list[str]
 
 class Label(Record):
+    key_field : ClassVar[str] = "qid"
     qid: str
     answer: str
     aliases: list[str] = []
     gold_doc_ids: list[str]
-    gold_sentences: list[Any] = []     
-    evidence_triples: list[Any] = []   
+    gold_sentences: list[tuple[str, int]] = []     
+    evidence_triples: list[tuple[str, str, str]] = []   
     type: str
 
 class Answer(Record):
+    key_field : ClassVar[str] = "qid"
     qid: str
     answer: str                         
     retrieved: list[str]                
