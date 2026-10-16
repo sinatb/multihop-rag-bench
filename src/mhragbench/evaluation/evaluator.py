@@ -1,8 +1,15 @@
 import math
+import re
+import string
 
 from mhragbench.data.loader import load_jsonl
 from mhragbench.data.schema import Answer, Label
 from mhragbench.evaluation.base import EvaluationResult
+
+
+def normalize(text: str) -> str:
+    text = "".join(ch for ch in text.lower() if ch not in string.punctuation)
+    return " ".join(re.sub(r"\b(a|an|the)\b", " ", text).split())
 
 
 class Evaluator:
@@ -49,6 +56,13 @@ class Evaluator:
             return 0.0
         return self._calculate_dcg(ans, gold_answer) / idcg
 
+    def _check_answer(self, ans: Answer, gold_answer: Label) -> float:
+        if ans.abstained or not ans.answer:
+            return 0.0
+        prediction = normalize(ans.answer)
+        golds = [gold_answer.answer, *gold_answer.aliases]
+        return float(any(prediction == normalize(gold) for gold in golds))
+
     def evaluate(self) -> dict[str, EvaluationResult]:
         for qid, ans in self.answer_map.items():
             gold_answer = self.gold_answers_map.get(qid)
@@ -61,5 +75,14 @@ class Evaluator:
                 mrr=self._calculate_mrr(ans, gold_answer),
                 dcg=self._calculate_dcg(ans, gold_answer),
                 ndcg=self._calculate_ndcg(ans, gold_answer),
+                em=self._check_answer(ans, gold_answer),
             )
         return self.result_map
+
+    def summary(self) -> EvaluationResult:
+        if not self.result_map:
+            raise ValueError("no results to summarise; call evaluate() first")
+        total = EvaluationResult(k=self.k)
+        for res in self.result_map.values():
+            total += res
+        return total / len(self.result_map)
