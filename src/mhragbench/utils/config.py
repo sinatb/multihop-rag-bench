@@ -1,6 +1,21 @@
 import yaml
+from pydantic import BaseModel
 
-from mhragbench.generator.base import LLMConfig, RetrievalConfig
+
+class RetrievalConfig(BaseModel):
+    unit: str
+    k: int
+
+
+class LLMConfig(BaseModel):
+    model_name: str
+    split: str
+    model_temp: float
+    embedder_name: str | None
+    reranker_name: str | None
+    retrieval_conf: RetrievalConfig | None
+    max_context_tokens: int
+    prompt_file: str
 
 
 def parse_config(path: str) -> LLMConfig:

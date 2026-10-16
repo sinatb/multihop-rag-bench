@@ -1,8 +1,8 @@
 from pathlib import Path
 
 from mhragbench.data.schema import Answer, Document, Question
-from mhragbench.generator.base import LLMClient, LLMConfig
-from mhragbench.generator.utils import parse_config
+from mhragbench.generator.base import LLMClient
+from mhragbench.utils.config import LLMConfig, parse_config
 
 
 class BasicGenerator:
