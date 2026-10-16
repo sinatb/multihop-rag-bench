@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from mhragbench.data.schema import Document, Question
-from mhragbench.generator.base import Generation, LLMClient, LLMConfig
+from mhragbench.data.schema import Answer, Document, Question
+from mhragbench.generator.base import LLMClient, LLMConfig
 from mhragbench.generator.utils import parse_config
 
 
@@ -38,7 +38,12 @@ class BasicGenerator:
                 return line
         return ""
 
-    def generate(self, question: Question, context: list[Document] | None = None) -> Generation:
-        prompt = self.build_prompt(question, context or [])
+    def generate(self, question: Question, context: list[Document] | None = None) -> Answer:
+        context = context or []
+        prompt = self.build_prompt(question, context)
         response = self.client.complete(self.system_prompt, prompt)
-        return Generation(response=response, answer=self.parse_answer(response), prompt=prompt)
+        return Answer(
+            qid=question.qid,
+            answer=self.parse_answer(response),
+            retrieved=[doc.doc_id for doc in context],
+        )
