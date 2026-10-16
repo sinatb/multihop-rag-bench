@@ -2,13 +2,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from mhragbench.data.schema import Document, Question
-
-
-class Generation(BaseModel):
-    response: str
-    answer: str  # this is the parsed answer from the response
-    prompt: str
+from mhragbench.data.schema import Answer, Document, Question
 
 
 class RetrievalConfig(BaseModel):
@@ -46,4 +40,4 @@ class Generator(Protocol):
     Any generator (based on run config) needs to implement this
     """
 
-    def generate(self, question: Question, context: list[Document]) -> Generation: ...
+    def generate(self, question: Question, context: list[Document]) -> Answer: ...

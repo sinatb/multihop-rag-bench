@@ -9,8 +9,9 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from mhragbench.data.schema import Document, Question
-from mhragbench.generator.base import Generation, LLMConfig, RetrievalConfig
+from mhragbench.data.loader import load_jsonl, write_jsonl
+from mhragbench.data.schema import Answer, Document, Question
+from mhragbench.generator.base import LLMConfig, RetrievalConfig
 from mhragbench.generator.basic_generator import BasicGenerator
 from mhragbench.generator.utils import parse_config
 
@@ -156,26 +157,36 @@ def test_generator_missing_prompt_file(tmp_path, client):
         BasicGenerator(str(path), client=client)
 
 
-def test_generate_returns_generation(generator):
-    result = generator.generate(QUESTION)
-    assert isinstance(result, Generation)
-    assert result.response == "sina"
-    assert result.answer == "sina"
-    assert result.prompt == f"Question: {QUESTION.question}\nAnswer:"
+def test_generate_returns_answer(generator):
+    assert generator.generate(QUESTION) == Answer(qid="q1", answer="sina", retrieved=[])
 
 
 def test_generate_calls_client_once_with_system_prompt(generator, client):
-    result = generator.generate(QUESTION)
-    assert client.calls == [(SYSTEM_PROMPT, result.prompt)]
+    generator.generate(QUESTION)
+    assert client.calls == [(SYSTEM_PROMPT, f"Question: {QUESTION.question}\nAnswer:")]
 
 
-def test_generate_without_context_is_closed_book(generator):
-    assert generator.generate(QUESTION).prompt == generator.generate(QUESTION, []).prompt
-    assert "Context" not in generator.generate(QUESTION).prompt
+def test_generate_without_context_is_closed_book(generator, client):
+    assert generator.generate(QUESTION) == generator.generate(QUESTION, [])
+    assert client.calls[0] == client.calls[1]
+    assert "Context" not in client.calls[0][1]
 
 
-def test_generate_includes_context_in_order(generator):
-    prompt = generator.generate(QUESTION, CONTEXT).prompt
+def test_generate_retrieved_follows_context_order(generator):
+    assert generator.generate(QUESTION, CONTEXT).retrieved == ["doc_1", "doc_2"]
+    assert generator.generate(QUESTION, CONTEXT[::-1]).retrieved == ["doc_2", "doc_1"]
+
+
+def test_generate_answer_round_trips_through_write_jsonl(generator, tmp_path):
+    answer = generator.generate(QUESTION, CONTEXT)
+    path = tmp_path / "predictions.jsonl"
+    write_jsonl(str(path), [answer])
+    assert load_jsonl(str(path), Answer) == [answer]
+
+
+def test_generate_includes_context_in_order(generator, client):
+    generator.generate(QUESTION, CONTEXT)
+    prompt = client.calls[0][1]
     assert prompt.startswith("Context:")
     assert prompt.index("[doc_1] Sina") < prompt.index("[doc_2] Boat")
     assert "sina is a good boy" in prompt
@@ -198,8 +209,7 @@ def test_parse_answer(response, expected):
     assert BasicGenerator.parse_answer(response) == expected
 
 
-def test_generate_keeps_raw_response(config_file):
+def test_generate_parses_raw_response(config_file):
     client = FakeClient("Answer: sina\nIt says so in doc_1.")
     result = BasicGenerator(str(config_file), client=client).generate(QUESTION)
-    assert result.response == "Answer: sina\nIt says so in doc_1."
     assert result.answer == "sina"
