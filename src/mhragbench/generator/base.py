@@ -1,24 +1,6 @@
 from typing import Protocol
 
-from pydantic import BaseModel
-
 from mhragbench.data.schema import Answer, Document, Question
-
-
-class RetrievalConfig(BaseModel):
-    unit: str
-    k: int
-
-
-class LLMConfig(BaseModel):
-    model_name: str
-    split: str
-    model_temp: float
-    embedder_name: str | None
-    reranker_name: str | None
-    retrieval_conf: RetrievalConfig | None
-    max_context_tokens: int
-    prompt_file: str
 
 
 class LLMClient(Protocol):

@@ -11,9 +11,8 @@ from pydantic import ValidationError
 
 from mhragbench.data.loader import load_jsonl, write_jsonl
 from mhragbench.data.schema import Answer, Document, Question
-from mhragbench.generator.base import LLMConfig, RetrievalConfig
 from mhragbench.generator.basic_generator import BasicGenerator
-from mhragbench.generator.utils import parse_config
+from mhragbench.utils.config import LLMConfig, RetrievalConfig, parse_config
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_CONFIG = REPO_ROOT / "starter" / "starter" / "example_run_config.yaml"
