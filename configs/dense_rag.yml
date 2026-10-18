@@ -10,5 +10,5 @@ settings:
   retrieval: {unit: passage, k: 10}   # k >= 10 required
   max_context_tokens: 1800
   prompt_file: prompts/strict.txt
-command: "python src/run.py --config configs/dense_rag.yml --split hidden"
+command: "python -c \"from mhragbench.pipeline.pipeline_generator import run_pipeline; run_pipeline('configs/dense_rag.yml')\""
 date: 2026-11-10

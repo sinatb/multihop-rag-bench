@@ -1,0 +1,17 @@
+# Kaggle runtime deps, derived from environment.yml.
+# torch is left out on purpose: Kaggle ships a CUDA build, and pytorch-cpu from
+# environment.yml would replace it. Dev tools, mlflow, openai and typer are not
+# needed to run the pipelines.
+
+# core
+numpy>=1.26
+pydantic>=2.6
+pyyaml>=6.0
+tqdm>=4.66
+
+# models
+transformers>=4.51       # Qwen3 support
+accelerate>=0.30         # device_map="auto"
+bitsandbytes>=0.43       # 4-bit quantisation in TransformersClient
+sentence-transformers>=3.0
+faiss-cpu>=1.8

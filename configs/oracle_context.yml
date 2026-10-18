@@ -10,5 +10,5 @@ settings:
   retrieval: {unit: oracle, k: null} 
   max_context_tokens: 1800
   prompt_file: prompts/strict.txt
-command: "python src/run.py --config configs/oracle_context.yml --split dev"
+command: "python -c \"from mhragbench.pipeline.pipeline_generator import run_pipeline; run_pipeline('configs/oracle_context.yml')\""
 date: 2026-11-10
