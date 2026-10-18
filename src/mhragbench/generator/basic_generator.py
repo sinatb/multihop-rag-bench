@@ -1,8 +1,5 @@
-from pathlib import Path
-
-from mhragbench.data.schema import Answer, Document, Question
+from mhragbench.data.base import Answer, Document, Question
 from mhragbench.generator.base import LLMClient
-from mhragbench.utils.config import LLMConfig, parse_config
 
 
 class BasicGenerator:
@@ -11,14 +8,15 @@ class BasicGenerator:
     question (plus any context passages) is the user message. No retrieval or reranking.
     """
 
-    def __init__(self, config_path: str, client: LLMClient | None = None) -> None:
-        self.config: LLMConfig = parse_config(config_path)
-        self.system_prompt = Path(self.config.prompt_file).read_text(encoding="utf-8").strip()
+    def __init__(
+        self, model_name: str, system_prompt: str, client: LLMClient | None = None
+    ) -> None:
+        self.system_prompt = system_prompt
         if client is None:
             # imported lazily so the generator can be used without torch installed
             from mhragbench.generator.transformers_client import TransformersClient
 
-            client = TransformersClient(self.config.model_name)
+            client = TransformersClient(model_name)
         self.client = client
 
     def build_prompt(self, question: Question, context: list[Document]) -> str:

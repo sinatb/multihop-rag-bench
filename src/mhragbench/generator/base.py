@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from mhragbench.data.schema import Answer, Document, Question
+from mhragbench.data.base import Answer, Document, Question
 
 
 class LLMClient(Protocol):

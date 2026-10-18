@@ -1,31 +1,31 @@
 """Tests for the embedder and retriever layers.
 
 sentence-transformers is replaced by a fake module, and DenseRetriever gets a fake embedder with
-fixed vectors, so these run without torch. The `slow` test loads the real embedder from the
-example run config (run it with `pytest -m slow`). The FAISS tests are skipped when faiss is not
-installed.
+fixed vectors, so these run without torch. The `slow` test loads the real embedder (run it with
+`pytest -m slow`). The FAISS tests are skipped when faiss is not installed.
 """
 
 import sys
 import types
-from pathlib import Path
 
 import numpy as np
 import pytest
-import yaml
 
-from mhragbench.data.schema import Answer, Document, Question
+from mhragbench.data.base import Answer, Document, Question
+from mhragbench.data.loader import BaseIndex
 from mhragbench.embedder.base import EmbeddedDocument, EmbeddedQuestion
 from mhragbench.embedder.simple_embedder import SimpleEmbedder
 from mhragbench.retriever.dense_retriever import DenseRetriever
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE_CONFIG = REPO_ROOT / "starter" / "starter" / "example_run_config.yaml"
 EMBEDDER = "BAAI/bge-small-en-v1.5"
 
 
 def doc(doc_id: str, text: str = "") -> Document:
     return Document(doc_id=doc_id, title=doc_id, text=text or doc_id, sentences=[])
+
+
+def docs(*doc_ids: str) -> BaseIndex[Document]:
+    return BaseIndex([doc(doc_id) for doc_id in doc_ids])
 
 
 def question(qid: str, text: str = "who?") -> Question:
@@ -51,30 +51,21 @@ def fake_st(monkeypatch):
     monkeypatch.setitem(sys.modules, "sentence_transformers", module)
 
 
-def write_config(tmp_path: Path, embedder: str | None) -> str:
-    data = yaml.safe_load(EXAMPLE_CONFIG.read_text(encoding="utf-8"))
-    data["models"]["embedder"] = embedder
-    path = tmp_path / "run_config.yaml"
-    path.write_text(yaml.safe_dump(data), encoding="utf-8")
-    return str(path)
-
-
 # --------------------------------------------------------------------------- SimpleEmbedder
 
 
-def test_embedder_loads_model_named_in_config(tmp_path, fake_st):
-    embedder = SimpleEmbedder(write_config(tmp_path, EMBEDDER))
-    assert embedder.config.embedder_name == EMBEDDER
+def test_embedder_loads_named_model(fake_st):
+    embedder = SimpleEmbedder(EMBEDDER)
     assert embedder.model.name == EMBEDDER
 
 
-def test_embedder_without_embedder_in_config_raises(tmp_path, fake_st):
-    with pytest.raises(ValueError, match=r"models\.embedder"):
-        SimpleEmbedder(write_config(tmp_path, None))
+def test_embedder_without_name_raises(fake_st):
+    with pytest.raises(ValueError, match="No embedder"):
+        SimpleEmbedder(None)
 
 
-def test_embed_document_returns_embedded_document(tmp_path, fake_st):
-    embedder = SimpleEmbedder(write_config(tmp_path, EMBEDDER))
+def test_embed_document_returns_embedded_document(fake_st):
+    embedder = SimpleEmbedder(EMBEDDER)
     result = embedder.embed_document(doc("doc_1", "sina is a good boy"))
     assert isinstance(result, EmbeddedDocument)
     assert result.doc_id == "doc_1"
@@ -83,8 +74,8 @@ def test_embed_document_returns_embedded_document(tmp_path, fake_st):
     assert embedder.model.encoded == ["sina is a good boy"]
 
 
-def test_embed_question_returns_embedded_question(tmp_path, fake_st):
-    embedder = SimpleEmbedder(write_config(tmp_path, EMBEDDER))
+def test_embed_question_returns_embedded_question(fake_st):
+    embedder = SimpleEmbedder(EMBEDDER)
     result = embedder.embed_question(question("q1", "who is a good boy?"))
     assert isinstance(result, EmbeddedQuestion)
     assert result.qid == "q1"
@@ -93,8 +84,8 @@ def test_embed_question_returns_embedded_question(tmp_path, fake_st):
 
 
 @pytest.mark.parametrize("method", ["embed_document", "embed_question"])
-def test_embed_asks_for_normalised_vectors(tmp_path, fake_st, method):
-    embedder = SimpleEmbedder(write_config(tmp_path, EMBEDDER))
+def test_embed_asks_for_normalised_vectors(fake_st, method):
+    embedder = SimpleEmbedder(EMBEDDER)
     item = doc("doc_1") if method == "embed_document" else question("q1")
     getattr(embedder, method)(item)
     assert embedder.model.encode_kwargs["normalize_embeddings"] is True
@@ -102,7 +93,7 @@ def test_embed_asks_for_normalised_vectors(tmp_path, fake_st, method):
 
 @pytest.mark.slow
 def test_embed_with_real_model():
-    embedder = SimpleEmbedder(str(EXAMPLE_CONFIG))
+    embedder = SimpleEmbedder(EMBEDDER)
     q = embedder.embed_question(question("q", "Who directed Escape from L.A.?")).embedding
     b = embedder.embed_document(doc("b", "Escape from L.A. was directed by John Carpenter."))
     c = embedder.embed_document(doc("c", "Bananas are rich in potassium."))
@@ -137,7 +128,7 @@ def make_retriever(
 ) -> DenseRetriever:
     return DenseRetriever(
         [embedded(doc_id, *v) for doc_id, v in vectors.items()],
-        [doc(doc_id) for doc_id in vectors],
+        docs(*vectors),
         FakeEmbedder(questions or {}),
     )
 
@@ -182,7 +173,7 @@ def test_retrieve_looks_documents_up_by_id_not_position(faiss):
     # documents are passed in a different order from the embeddings
     retriever = DenseRetriever(
         [embedded("a", 1, 0), embedded("b", 0, 1)],
-        [doc("b", "text of b"), doc("a", "text of a")],
+        BaseIndex([doc("b", "text of b"), doc("a", "text of a")]),
         FakeEmbedder({"q": (0, 1)}),
     )
     top = retriever.retrieve(question("q"), 1)[0]
@@ -208,33 +199,28 @@ def test_search_rejects_question_of_wrong_size(faiss):
 
 def test_index_does_not_modify_input_embeddings(faiss):
     doc_a = embedded("a", 3, 4)
-    DenseRetriever([doc_a], [doc("a")], FakeEmbedder({}))
+    DenseRetriever([doc_a], docs("a"), FakeEmbedder({}))
     assert doc_a.embedding.tolist() == [3, 4]
 
 
 def test_index_accepts_float64_embeddings(faiss):
     doc_a = EmbeddedDocument(doc_id="a", embedding=np.array([1.0, 0.0]))
-    assert DenseRetriever([doc_a], [doc("a")], FakeEmbedder({})).index.ntotal == 1
+    assert DenseRetriever([doc_a], docs("a"), FakeEmbedder({})).index.ntotal == 1
 
 
 def test_index_rejects_no_embeddings(faiss):
     with pytest.raises(ValueError, match="no documents"):
-        DenseRetriever([], [doc("a")], FakeEmbedder({}))
+        DenseRetriever([], docs("a"), FakeEmbedder({}))
 
 
 def test_index_rejects_no_documents(faiss):
     with pytest.raises(ValueError, match="not available"):
-        DenseRetriever([embedded("a", 1, 0)], [], FakeEmbedder({}))
+        DenseRetriever([embedded("a", 1, 0)], docs(), FakeEmbedder({}))
 
 
 def test_index_rejects_duplicate_embedding_ids(faiss):
     with pytest.raises(ValueError, match="duplicate"):
-        DenseRetriever([embedded("a", 1, 0), embedded("a", 0, 1)], [doc("a")], FakeEmbedder({}))
-
-
-def test_index_rejects_duplicate_document_ids(faiss):
-    with pytest.raises(ValueError, match="duplicate"):
-        DenseRetriever([embedded("a", 1, 0)], [doc("a"), doc("a")], FakeEmbedder({}))
+        DenseRetriever([embedded("a", 1, 0), embedded("a", 0, 1)], docs("a"), FakeEmbedder({}))
 
 
 @pytest.mark.parametrize(
@@ -249,7 +235,7 @@ def test_index_rejects_mismatched_ids(faiss, embedding_ids, document_ids):
     with pytest.raises(ValueError, match="differ"):
         DenseRetriever(
             [embedded(i, 1, 0) for i in embedding_ids],
-            [doc(i) for i in document_ids],
+            docs(*document_ids),
             FakeEmbedder({}),
         )
 
@@ -262,6 +248,6 @@ def test_index_rejects_mismatched_ids(faiss, embedding_ids, document_ids):
     ],
 )
 def test_index_rejects_bad_shapes(faiss, embeddings):
-    docs = [EmbeddedDocument(doc_id=str(i), embedding=e) for i, e in enumerate(embeddings)]
+    emb = [EmbeddedDocument(doc_id=str(i), embedding=e) for i, e in enumerate(embeddings)]
     with pytest.raises(ValueError, match="1-D"):
-        DenseRetriever(docs, [doc(str(i)) for i in range(len(docs))], FakeEmbedder({}))
+        DenseRetriever(emb, docs(*(str(i) for i in range(len(emb)))), FakeEmbedder({}))

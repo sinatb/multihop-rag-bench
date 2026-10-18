@@ -3,7 +3,7 @@ from typing import Protocol
 import numpy as np
 from pydantic import BaseModel, ConfigDict
 
-from mhragbench.data.schema import Document, Question
+from mhragbench.data.base import Document, Question
 
 
 class EmbeddedDocument(BaseModel):

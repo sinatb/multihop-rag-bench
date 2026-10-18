@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from mhragbench.data.schema import Document, Question
+from mhragbench.data.base import Document, Question
 
 
 class Retriever(Protocol):

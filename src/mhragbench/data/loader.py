@@ -3,7 +3,7 @@ from typing import Generic, TypeVar
 
 from pydantic import BaseModel
 
-from mhragbench.data.schema import Record
+from mhragbench.data.base import Record
 
 M = TypeVar("M", bound=Record)
 T = TypeVar("T", bound=BaseModel)

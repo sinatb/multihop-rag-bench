@@ -2,8 +2,8 @@ import math
 import re
 import string
 
+from mhragbench.data.base import Answer, Label
 from mhragbench.data.loader import load_jsonl
-from mhragbench.data.schema import Answer, Label
 from mhragbench.evaluation.base import EvaluationResult
 
 

@@ -1,7 +1,7 @@
 import numpy as np
 
+from mhragbench.data.base import Document, Question
 from mhragbench.data.loader import BaseIndex
-from mhragbench.data.schema import Document, Question
 from mhragbench.embedder.base import EmbeddedDocument, Embedder
 
 
@@ -9,7 +9,7 @@ class DenseRetriever:
     def __init__(
         self,
         document_embeddings: list[EmbeddedDocument],
-        documents: list[Document],
+        documents: BaseIndex,
         embedder: Embedder,
     ):
         if not document_embeddings:
@@ -21,7 +21,7 @@ class DenseRetriever:
         if len(set(self.emb_doc_ids)) != len(self.emb_doc_ids):
             raise ValueError("duplicate doc_id in document embeddings")
 
-        self.documents = BaseIndex(documents)
+        self.documents = documents
         if set(self.emb_doc_ids) != set(self.documents.item_ids):
             missing = set(self.documents.item_ids) - set(self.emb_doc_ids)
             extra = set(self.emb_doc_ids) - set(self.documents.item_ids)

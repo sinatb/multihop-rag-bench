@@ -9,14 +9,15 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from mhragbench.data.base import Answer, Document, Question
 from mhragbench.data.loader import load_jsonl, write_jsonl
-from mhragbench.data.schema import Answer, Document, Question
 from mhragbench.generator.basic_generator import BasicGenerator
 from mhragbench.utils.config import LLMConfig, RetrievalConfig, parse_config
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_CONFIG = REPO_ROOT / "starter" / "starter" / "example_run_config.yaml"
 
+MODEL_NAME = "Qwen/Qwen3-8B"
 SYSTEM_PROMPT = "Answer with a short phrase only."
 QUESTION = Question(qid="q1", question="Who is a good boy?", type="compositional")
 CONTEXT = [
@@ -75,8 +76,8 @@ def client() -> FakeClient:
 
 
 @pytest.fixture
-def generator(config_file: Path, client: FakeClient) -> BasicGenerator:
-    return BasicGenerator(str(config_file), client=client)
+def generator(client: FakeClient) -> BasicGenerator:
+    return BasicGenerator(MODEL_NAME, SYSTEM_PROMPT, client=client)
 
 
 # --------------------------------------------------------------------------- parse_config
@@ -85,6 +86,7 @@ def generator(config_file: Path, client: FakeClient) -> BasicGenerator:
 def test_parse_config_reads_all_fields(config_file, prompt_file):
     config = parse_config(str(config_file))
     assert config == LLMConfig(
+        system_name="closed_book",
         model_name="Qwen/Qwen3-8B",
         split="dev",
         model_temp=0.0,
@@ -104,6 +106,14 @@ def test_parse_config_example_run_config():
     assert config.reranker_name is None
     assert config.retrieval_conf == RetrievalConfig(unit="passage", k=5)
     assert config.prompt_file == "prompts/strict.txt"
+
+
+def test_parse_config_null_retrieval(tmp_path):
+    data = make_config("prompt.txt")
+    data["settings"]["retrieval"] = None
+    path = tmp_path / "closed_book.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    assert parse_config(str(path)).retrieval_conf is None
 
 
 def test_parse_config_missing_file(tmp_path):
@@ -144,16 +154,9 @@ def test_parse_config_rejects_wrong_type(tmp_path):
 # --------------------------------------------------------------------------- BasicGenerator
 
 
-def test_generator_loads_config_and_prompt(generator, config_file):
-    assert generator.config == parse_config(str(config_file))
+def test_generator_keeps_system_prompt_and_client(generator, client):
     assert generator.system_prompt == SYSTEM_PROMPT
-
-
-def test_generator_missing_prompt_file(tmp_path, client):
-    path = tmp_path / "run_config.yaml"
-    path.write_text(yaml.safe_dump(make_config(str(tmp_path / "nope.txt"))), encoding="utf-8")
-    with pytest.raises(FileNotFoundError):
-        BasicGenerator(str(path), client=client)
+    assert generator.client is client
 
 
 def test_generate_returns_answer(generator):
@@ -208,7 +211,7 @@ def test_parse_answer(response, expected):
     assert BasicGenerator.parse_answer(response) == expected
 
 
-def test_generate_parses_raw_response(config_file):
+def test_generate_parses_raw_response():
     client = FakeClient("Answer: sina\nIt says so in doc_1.")
-    result = BasicGenerator(str(config_file), client=client).generate(QUESTION)
+    result = BasicGenerator(MODEL_NAME, SYSTEM_PROMPT, client=client).generate(QUESTION)
     assert result.answer == "sina"
