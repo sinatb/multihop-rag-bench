@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from tqdm.auto import tqdm
+
 from mhragbench.data.base import Answer, Document, Label, Question
 from mhragbench.data.loader import BaseIndex, load_jsonl, write_jsonl
 from mhragbench.generator.basic_generator import BasicGenerator
@@ -67,7 +69,14 @@ class PipeLine:
         return self.generator.generate(question, context)
 
     def run(self) -> list[Answer]:
-        return [self.answer(question) for question in self.questions_index]
+        answers: list[Answer] = []
+        progress = tqdm(self.questions_index, desc=self.config.system_name, unit="q")
+        for question in progress:
+            progress.set_postfix(qid=question.qid)
+            answer = self.answer(question)
+            progress.set_postfix(qid=question.qid, docs=",".join(answer.retrieved) or "-")
+            answers.append(answer)
+        return answers
 
     @staticmethod
     def save(path: str, answers: list[Answer]) -> None:
