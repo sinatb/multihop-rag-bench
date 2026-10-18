@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from mhragbench.data.loader import BaseIndex, load_jsonl, write_jsonl
 from mhragbench.data.base import Answer, Document, Question
+from mhragbench.data.loader import BaseIndex, load_jsonl, write_jsonl
 from mhragbench.generator.basic_generator import BasicGenerator
 from mhragbench.retriever.dense_retriever import DenseRetriever
 from mhragbench.utils.config import LLMConfig

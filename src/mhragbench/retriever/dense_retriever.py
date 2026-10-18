@@ -1,7 +1,7 @@
 import numpy as np
 
-from mhragbench.data.loader import BaseIndex
 from mhragbench.data.base import Document, Question
+from mhragbench.data.loader import BaseIndex
 from mhragbench.embedder.base import EmbeddedDocument, Embedder
 
 

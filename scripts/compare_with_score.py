@@ -13,8 +13,8 @@ import random
 import sys
 from pathlib import Path
 
-from mhragbench.data.loader import load_jsonl
 from mhragbench.data.base import Answer, Document, Label
+from mhragbench.data.loader import load_jsonl
 from mhragbench.evaluation.evaluator import Evaluator
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

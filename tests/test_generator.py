@@ -9,8 +9,8 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from mhragbench.data.loader import load_jsonl, write_jsonl
 from mhragbench.data.base import Answer, Document, Question
+from mhragbench.data.loader import load_jsonl, write_jsonl
 from mhragbench.generator.basic_generator import BasicGenerator
 from mhragbench.utils.config import LLMConfig, RetrievalConfig, parse_config
 

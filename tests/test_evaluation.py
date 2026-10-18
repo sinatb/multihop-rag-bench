@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from mhragbench.data.loader import load_jsonl, write_jsonl
 from mhragbench.data.base import Answer, Document, Label
+from mhragbench.data.loader import load_jsonl, write_jsonl
 from mhragbench.evaluation.base import EvaluationResult
 from mhragbench.evaluation.evaluator import Evaluator, normalize
 
