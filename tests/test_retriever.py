@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 import yaml
 
-from mhragbench.retriever.simple_embedder import SimpleEmbedder
+from mhragbench.embedder.simple_embedder import SimpleEmbedder
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_CONFIG = REPO_ROOT / "starter" / "starter" / "example_run_config.yaml"
