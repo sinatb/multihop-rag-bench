@@ -15,7 +15,7 @@ from mhragbench.generator.basic_generator import BasicGenerator
 from mhragbench.utils.config import LLMConfig, RetrievalConfig, parse_config
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE_CONFIG = REPO_ROOT / "starter" / "starter" / "example_run_config.yaml"
+EXAMPLE_CONFIG = REPO_ROOT / "starter" / "example_run_config.yaml"
 
 MODEL_NAME = "Qwen/Qwen3-8B"
 SYSTEM_PROMPT = "Answer with a short phrase only."

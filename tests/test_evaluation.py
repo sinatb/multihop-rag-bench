@@ -18,7 +18,7 @@ from mhragbench.evaluation.evaluator import Evaluator, normalize
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PACK = REPO_ROOT / "data" / "course_pack_v1"
-SCORE_PY = REPO_ROOT / "starter" / "starter" / "score.py"
+SCORE_PY = REPO_ROOT / "starter" / "score.py"
 
 LABELS = [
     Label(qid="q1", answer="The Beatles", aliases=["Beatles"], gold_doc_ids=["d1", "d2"], type="t"),
