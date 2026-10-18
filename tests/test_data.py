@@ -12,7 +12,7 @@ import pytest
 from pydantic import ValidationError
 
 from mhragbench.data.loader import BaseIndex, load_jsonl, write_jsonl
-from mhragbench.data.schema import Answer, Document, Label, Question
+from mhragbench.data.base import Answer, Document, Label, Question
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PACK = REPO_ROOT / "data" / "course_pack_v1"

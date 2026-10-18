@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from mhragbench.data.loader import BaseIndex
-from mhragbench.data.schema import Answer, Document, Question
+from mhragbench.data.base import Answer, Document, Question
 from mhragbench.embedder.base import EmbeddedDocument, EmbeddedQuestion
 from mhragbench.embedder.simple_embedder import SimpleEmbedder
 from mhragbench.retriever.dense_retriever import DenseRetriever

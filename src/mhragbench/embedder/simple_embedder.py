@@ -1,6 +1,6 @@
 import numpy as np
 
-from mhragbench.data.schema import Document, Question
+from mhragbench.data.base import Document, Question
 from mhragbench.embedder.base import EmbeddedDocument, EmbeddedQuestion
 
 

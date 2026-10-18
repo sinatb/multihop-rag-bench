@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from mhragbench.data.loader import load_jsonl, write_jsonl
-from mhragbench.data.schema import Answer, Document, Question
+from mhragbench.data.base import Answer, Document, Question
 from mhragbench.pipeline.base import PipeLine
 from mhragbench.utils.config import LLMConfig, RetrievalConfig
 
