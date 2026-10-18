@@ -8,6 +8,7 @@ class RetrievalConfig(BaseModel):
 
 
 class LLMConfig(BaseModel):
+    system_name: str
     model_name: str
     split: str
     model_temp: float
@@ -25,6 +26,7 @@ def parse_config(path: str) -> LLMConfig:
 
     retrieval = data["settings"]["retrieval"]
     return LLMConfig(
+        system_name=data["system_name"],
         model_name=data["models"]["llm"]["name"],
         split=data["split"],
         model_temp=data["models"]["llm"]["temperature"],
