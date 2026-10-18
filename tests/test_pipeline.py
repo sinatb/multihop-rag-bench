@@ -78,6 +78,7 @@ def prompt_file(tmp_path: Path) -> str:
 
 def make_config(prompt_file: str, embedder: str | None = None, k: int | None = None) -> LLMConfig:
     return LLMConfig(
+        system_name="closed_book",
         model_name="Qwen/Qwen3-8B",
         split="dev",
         model_temp=0.0,

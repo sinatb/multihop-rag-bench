@@ -86,6 +86,7 @@ def generator(client: FakeClient) -> BasicGenerator:
 def test_parse_config_reads_all_fields(config_file, prompt_file):
     config = parse_config(str(config_file))
     assert config == LLMConfig(
+        system_name="closed_book",
         model_name="Qwen/Qwen3-8B",
         split="dev",
         model_temp=0.0,
