@@ -1,0 +1,14 @@
+system_name: closed_book
+phase: 1
+split: dev                       
+description: "closed-book baseline, no retrieval, strict answer prompt"
+models:
+  llm: {name: Qwen/Qwen3-8B, where: "Kaggle T4, vLLM, 4-bit AWQ", temperature: 0}
+  embedder: null
+  reranker: null
+settings:
+  retrieval: null
+  max_context_tokens: 1800
+  prompt_file: prompts/strict.txt
+command: "python src/run.py --config configs/closed_book.yml --split hidden"
+date: 2026-11-10
