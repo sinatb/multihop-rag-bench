@@ -10,7 +10,8 @@ from mhragbench.utils.config import LLMConfig
 
 DEFAULT_DATA_DIR = "data/course_pack_v1"
 
-#TODO : The current version of pipeline has hardcoded Retriever, Embedder and Generators, make a factory for it. 
+
+# TODO : The current version of pipeline has hardcoded Retriever, Embedder and Generators, make a factory for it.
 class Pipeline:
     def __init__(self, config: LLMConfig, data_dir: str = DEFAULT_DATA_DIR) -> None:
         self.config = config

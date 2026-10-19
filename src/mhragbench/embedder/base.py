@@ -17,7 +17,8 @@ class EmbeddedQuestion(BaseModel):
     qid: str
     embedding: np.ndarray
 
-#TODO : Enable batch document processing.
+
+# TODO : Enable batch document processing.
 class Embedder(Protocol):
     def embed_document(self, document: Document) -> EmbeddedDocument: ...
     def embed_question(self, question: Question) -> EmbeddedQuestion: ...
