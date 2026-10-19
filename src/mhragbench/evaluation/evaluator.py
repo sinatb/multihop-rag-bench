@@ -86,3 +86,16 @@ class Evaluator:
         for res in self.result_map.values():
             total += res
         return total / len(self.result_map)
+
+    def type_summary(self, qtype: str) -> EvaluationResult:
+        if not self.result_map:
+            raise ValueError("no results to summarise; call evaluate() first")
+        group = [
+            res for qid, res in self.result_map.items() if self.gold_answers_map[qid].type == qtype
+        ]
+        if not group:
+            raise ValueError(f"no evaluated questions of type {qtype!r}")
+        total = EvaluationResult(k=self.k)
+        for res in group:
+            total += res
+        return total / len(group)
