@@ -1,0 +1,217 @@
+"""Tests for the generator layer: config parsing and BasicGenerator.
+
+The LLM is replaced by a fake client, so nothing here needs torch or a model.
+"""
+
+from pathlib import Path
+
+import pytest
+import yaml
+from pydantic import ValidationError
+
+from mhragbench.data.base import Answer, Document, Question
+from mhragbench.data.loader import load_jsonl, write_jsonl
+from mhragbench.generator.basic_generator import BasicGenerator
+from mhragbench.utils.config import LLMConfig, RetrievalConfig, parse_config
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE_CONFIG = REPO_ROOT / "starter" / "example_run_config.yaml"
+
+MODEL_NAME = "Qwen/Qwen3-8B"
+SYSTEM_PROMPT = "Answer with a short phrase only."
+QUESTION = Question(qid="q1", question="Who is a good boy?", type="compositional")
+CONTEXT = [
+    Document(doc_id="doc_1", title="Sina", text="sina is a good boy", sentences=[]),
+    Document(doc_id="doc_2", title="Boat", text="a boat is not a boy", sentences=[]),
+]
+
+
+def make_config(prompt_file: str) -> dict:
+    return {
+        "system_name": "closed_book",
+        "split": "dev",
+        "models": {
+            "llm": {"name": "Qwen/Qwen3-8B", "temperature": 0},
+            "embedder": None,
+            "reranker": None,
+        },
+        "settings": {
+            "retrieval": {"unit": "passage", "k": 5},
+            "max_context_tokens": 1800,
+            "prompt_file": prompt_file,
+        },
+    }
+
+
+class FakeClient:
+    def __init__(self, response: str = "sina") -> None:
+        self.response = response
+        self.calls: list[tuple[str, str]] = []
+
+    def complete(self, system: str, user: str) -> str:
+        self.calls.append((system, user))
+        return self.response
+
+
+# --------------------------------------------------------------------------- fixtures
+
+
+@pytest.fixture
+def prompt_file(tmp_path: Path) -> Path:
+    path = tmp_path / "strict.txt"
+    path.write_text(SYSTEM_PROMPT + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def config_file(tmp_path: Path, prompt_file: Path) -> Path:
+    path = tmp_path / "run_config.yaml"
+    path.write_text(yaml.safe_dump(make_config(str(prompt_file))), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def client() -> FakeClient:
+    return FakeClient()
+
+
+@pytest.fixture
+def generator(client: FakeClient) -> BasicGenerator:
+    return BasicGenerator(MODEL_NAME, SYSTEM_PROMPT, client=client)
+
+
+# --------------------------------------------------------------------------- parse_config
+
+
+def test_parse_config_reads_all_fields(config_file, prompt_file):
+    config = parse_config(str(config_file))
+    assert config == LLMConfig(
+        system_name="closed_book",
+        model_name="Qwen/Qwen3-8B",
+        split="dev",
+        model_temp=0.0,
+        embedder_name=None,
+        reranker_name=None,
+        retrieval_conf=RetrievalConfig(unit="passage", k=5),
+        max_context_tokens=1800,
+        prompt_file=str(prompt_file),
+    )
+
+
+def test_parse_config_example_run_config():
+    config = parse_config(str(EXAMPLE_CONFIG))
+    assert config.model_name == "Qwen/Qwen3-8B"
+    assert config.split == "hidden"
+    assert config.embedder_name == "BAAI/bge-small-en-v1.5"
+    assert config.reranker_name is None
+    assert config.retrieval_conf == RetrievalConfig(unit="passage", k=5)
+    assert config.prompt_file == "prompts/strict.txt"
+
+
+def test_parse_config_null_retrieval(tmp_path):
+    data = make_config("prompt.txt")
+    data["settings"]["retrieval"] = None
+    path = tmp_path / "closed_book.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    assert parse_config(str(path)).retrieval_conf is None
+
+
+def test_parse_config_missing_file(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        parse_config(str(tmp_path / "missing.yaml"))
+
+
+@pytest.mark.parametrize(
+    "drop",
+    [
+        ("split",),
+        ("models", "llm"),
+        ("settings", "max_context_tokens"),
+        ("settings", "prompt_file"),
+    ],
+)
+def test_parse_config_missing_key_raises(tmp_path, drop):
+    data = make_config("prompt.txt")
+    parent = data
+    for key in drop[:-1]:
+        parent = parent[key]
+    del parent[drop[-1]]
+    path = tmp_path / "bad.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(KeyError):
+        parse_config(str(path))
+
+
+def test_parse_config_rejects_wrong_type(tmp_path):
+    data = make_config("prompt.txt")
+    data["settings"]["retrieval"]["k"] = "many"
+    path = tmp_path / "bad.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(ValidationError):
+        parse_config(str(path))
+
+
+# --------------------------------------------------------------------------- BasicGenerator
+
+
+def test_generator_keeps_system_prompt_and_client(generator, client):
+    assert generator.system_prompt == SYSTEM_PROMPT
+    assert generator.client is client
+
+
+def test_generate_returns_answer(generator):
+    assert generator.generate(QUESTION) == Answer(qid="q1", answer="sina", retrieved=[])
+
+
+def test_generate_calls_client_once_with_system_prompt(generator, client):
+    generator.generate(QUESTION)
+    assert client.calls == [(SYSTEM_PROMPT, f"Question: {QUESTION.question}\nAnswer:")]
+
+
+def test_generate_without_context_is_closed_book(generator, client):
+    assert generator.generate(QUESTION) == generator.generate(QUESTION, [])
+    assert client.calls[0] == client.calls[1]
+    assert "Context" not in client.calls[0][1]
+
+
+def test_generate_retrieved_follows_context_order(generator):
+    assert generator.generate(QUESTION, CONTEXT).retrieved == ["doc_1", "doc_2"]
+    assert generator.generate(QUESTION, CONTEXT[::-1]).retrieved == ["doc_2", "doc_1"]
+
+
+def test_generate_answer_round_trips_through_write_jsonl(generator, tmp_path):
+    answer = generator.generate(QUESTION, CONTEXT)
+    path = tmp_path / "predictions.jsonl"
+    write_jsonl(str(path), [answer])
+    assert load_jsonl(str(path), Answer) == [answer]
+
+
+def test_generate_includes_context_in_order(generator, client):
+    generator.generate(QUESTION, CONTEXT)
+    prompt = client.calls[0][1]
+    assert prompt.startswith("Context:")
+    assert prompt.index("[doc_1] Sina") < prompt.index("[doc_2] Boat")
+    assert "sina is a good boy" in prompt
+    assert prompt.endswith(f"Question: {QUESTION.question}\nAnswer:")
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ("sina", "sina"),
+        ("  sina  ", "sina"),
+        ("Answer: sina", "sina"),
+        ("answer:sina", "sina"),
+        ("\n\nsina\nbecause the text says so", "sina"),
+        ("", ""),
+        ("   \n  ", ""),
+    ],
+)
+def test_parse_answer(response, expected):
+    assert BasicGenerator.parse_answer(response) == expected
+
+
+def test_generate_parses_raw_response():
+    client = FakeClient("Answer: sina\nIt says so in doc_1.")
+    result = BasicGenerator(MODEL_NAME, SYSTEM_PROMPT, client=client).generate(QUESTION)
+    assert result.answer == "sina"
