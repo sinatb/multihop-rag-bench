@@ -11,7 +11,7 @@ from mhragbench.utils.config import LLMConfig
 DEFAULT_DATA_DIR = "data/course_pack_v1"
 
 
-class PipeLine:
+class Pipeline:
     def __init__(self, config: LLMConfig, data_dir: str = DEFAULT_DATA_DIR) -> None:
         self.config = config
         if config.model_name is None:
