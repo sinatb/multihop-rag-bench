@@ -6,7 +6,7 @@ from mhragbench.data.base import Document, Question
 from mhragbench.data.loader import BaseIndex
 from mhragbench.embedder.base import EmbeddedDocument, Embedder
 
-
+#TODO : FAISS is created each time the code is run. It can be stored and loaded if available.
 class DenseRetriever:
     def __init__(
         self,
