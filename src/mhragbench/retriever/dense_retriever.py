@@ -1,3 +1,5 @@
+from collections.abc import Collection
+
 import numpy as np
 
 from mhragbench.data.base import Document, Question
@@ -20,6 +22,7 @@ class DenseRetriever:
         self.emb_doc_ids = [doc.doc_id for doc in document_embeddings]
         if len(set(self.emb_doc_ids)) != len(self.emb_doc_ids):
             raise ValueError("duplicate doc_id in document embeddings")
+        self.indexed_ids = frozenset(self.emb_doc_ids)
 
         self.documents = documents
         if set(self.emb_doc_ids) != set(self.documents.item_ids):
@@ -44,7 +47,9 @@ class DenseRetriever:
         self.index = faiss.IndexFlatIP(self.dim)
         self.index.add(vectors)
 
-    def search(self, question: Question, k: int) -> list[tuple[str, float]]:
+    def search(
+        self, question: Question, k: int, exclude: Collection[str] = ()
+    ) -> list[tuple[str, float]]:
         import faiss
 
         query = self.embedder.embed_question(question).embedding
@@ -52,12 +57,14 @@ class DenseRetriever:
         if query.shape[1] != self.dim:
             raise ValueError(f"question embedding has size {query.shape[1]}, index has {self.dim}")
         faiss.normalize_L2(query)
-        scores, rows = self.index.search(query, k)
-        return [
+        mask = set(exclude) & self.indexed_ids
+        scores, rows = self.index.search(query, k + len(mask))
+        results = [
             (self.emb_doc_ids[row], float(score))
             for row, score in zip(rows[0], scores[0], strict=True)
-            if row != -1
+            if row != -1 and self.emb_doc_ids[row] not in mask
         ]
+        return results[:k]
 
-    def retrieve(self, question: Question, k: int) -> list[Document]:
-        return [self.documents[doc_id] for doc_id, _ in self.search(question, k)]
+    def retrieve(self, question: Question, k: int, exclude: Collection[str] = ()) -> list[Document]:
+        return [self.documents[doc_id] for doc_id, _ in self.search(question, k, exclude)]

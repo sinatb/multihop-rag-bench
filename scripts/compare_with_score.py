@@ -18,7 +18,7 @@ from mhragbench.data.loader import load_jsonl
 from mhragbench.evaluation.evaluator import Evaluator
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SCORE_PY = REPO_ROOT / "starter" / "starter" / "score.py"
+SCORE_PY = REPO_ROOT / "starter" / "score.py"
 PACK = REPO_ROOT / "data" / "course_pack_v1"
 
 

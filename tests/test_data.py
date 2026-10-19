@@ -16,7 +16,7 @@ from mhragbench.data.loader import BaseIndex, load_jsonl, write_jsonl
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PACK = REPO_ROOT / "data" / "course_pack_v1"
-STARTER = REPO_ROOT / "starter" / "starter"
+STARTER = REPO_ROOT / "starter"
 
 DOC_ROWS = [
     {

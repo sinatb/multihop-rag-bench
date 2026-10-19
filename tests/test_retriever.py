@@ -185,6 +185,23 @@ def test_retrieve_k_larger_than_corpus_returns_everything_once(faiss):
     assert [d.doc_id for d in retriever.retrieve(question("q"), 10)] == ["a", "b", "c"]
 
 
+def test_search_excludes_masked_ids_and_still_fills_k(faiss):
+    retriever = make_retriever(VECTORS, {"q": (1, 0)})
+    results = retriever.search(question("q"), 2, exclude={"a"})
+    assert [doc_id for doc_id, _ in results] == ["b", "c"]
+
+
+def test_retrieve_ignores_unknown_ids_in_mask(faiss):
+    retriever = make_retriever(VECTORS, {"q": (1, 0)})
+    ids = [d.doc_id for d in retriever.retrieve(question("q"), 1, exclude={"zzz", "b"})]
+    assert ids == ["a"]
+
+
+def test_retrieve_mask_everything_returns_nothing(faiss):
+    retriever = make_retriever(VECTORS, {"q": (1, 0)})
+    assert retriever.retrieve(question("q"), 3, exclude={"a", "b", "c"}) == []
+
+
 def test_retrieve_ids_fit_the_answer_schema(faiss):
     retriever = make_retriever(VECTORS, {"q": (1, 0)})
     ids = [d.doc_id for d in retriever.retrieve(question("q"), 10)]

@@ -25,7 +25,7 @@ jobs:
       - name: Install (no torch, no models)
         run: |
           python -m pip install --upgrade pip
-          pip install numpy pydantic pyyaml pytest pytest-cov ruff
+          pip install numpy pydantic pyyaml tqdm pytest pytest-cov ruff
           pip install -e . --no-deps
 
       - name: Lint
