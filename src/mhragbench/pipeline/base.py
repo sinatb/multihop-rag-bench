@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
 
+from tqdm.auto import tqdm
+
 from mhragbench.data.base import Answer, Document, Question
 from mhragbench.data.loader import BaseIndex, load_jsonl, write_jsonl
 from mhragbench.generator.basic_generator import BasicGenerator
@@ -34,9 +36,15 @@ class Pipeline(ABC):
     def answer(self, question: Question) -> Answer:
         pass
 
-    @abstractmethod
     def run(self) -> list[Answer]:
-        pass
+        answers: list[Answer] = []
+        progress = tqdm(self.questions_index, desc=self.config.system_name, unit="q")
+        for question in progress:
+            progress.set_postfix(qid=question.qid)
+            answer = self.answer(question)
+            progress.set_postfix(qid=question.qid, docs=",".join(answer.retrieved) or "-")
+            answers.append(answer)
+        return answers
 
     @staticmethod
     def save(path: str, answers: list[Answer]) -> None:
