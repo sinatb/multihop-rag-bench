@@ -1,4 +1,4 @@
-"""Tests for PipeLine.
+"""Tests for the pipelines and build_pipeline.
 
 The LLM client and sentence-transformers are replaced by fake modules, and the pipeline reads a
 tiny course pack written to a temp dir, so nothing here needs torch or a model.
@@ -15,6 +15,10 @@ import pytest
 from mhragbench.data.base import Answer, Document, Label, Question
 from mhragbench.data.loader import load_jsonl, write_jsonl
 from mhragbench.pipeline.base import Pipeline
+from mhragbench.pipeline.closed_book_pipeline import ClosedBookPipeline
+from mhragbench.pipeline.dense_pipeline import DensePipeline
+from mhragbench.pipeline.oracle_pipeline import OraclePipeline
+from mhragbench.pipeline.pipeline_generator import build_pipeline
 from mhragbench.utils.config import LLMConfig, RetrievalConfig, parse_config
 
 SYSTEM_PROMPT = "Answer with a short phrase only."
@@ -26,6 +30,10 @@ DOCUMENTS = [
 QUESTIONS = [
     Question(qid="q1", question="Who is a good boy?", type="compositional"),
     Question(qid="q2", question="Is a boat a boy?", type="comparison"),
+]
+LABELS = [
+    Label(qid="q1", answer="sina", gold_doc_ids=["p1", "p3"], type="compositional"),
+    Label(qid="q2", answer="no", gold_doc_ids=["p2"], type="comparison"),
 ]
 
 
@@ -94,7 +102,7 @@ def make_config(prompt_file: str, embedder: str | None = None, k: int | None = N
 
 
 def test_closed_book_pipeline_has_no_embedder_or_retriever(data_dir, prompt_file):
-    pipeline = Pipeline(make_config(prompt_file), data_dir)
+    pipeline = build_pipeline(make_config(prompt_file), data_dir)
     assert pipeline.embedder is None
     assert pipeline.retriever is None
     assert pipeline.generator.system_prompt == SYSTEM_PROMPT
@@ -102,38 +110,49 @@ def test_closed_book_pipeline_has_no_embedder_or_retriever(data_dir, prompt_file
 
 
 def test_pipeline_loads_corpus_and_split(data_dir, prompt_file):
-    pipeline = Pipeline(make_config(prompt_file), data_dir)
+    pipeline = build_pipeline(make_config(prompt_file), data_dir)
     assert pipeline.documents_index.item_ids == ["p1", "p2", "p3"]
     assert pipeline.questions_index.item_ids == ["q1", "q2"]
 
 
-def test_embedder_without_retrieval_builds_no_retriever(data_dir, prompt_file):
-    pipeline = Pipeline(make_config(prompt_file, embedder="fake-embedder"), data_dir)
-    assert pipeline.embedder is not None
-    assert pipeline.retriever is None
+def test_build_pipeline_picks_type_from_retrieval(data_dir, prompt_file):
+    write_jsonl(str(Path(data_dir) / "labels_dev.jsonl"), LABELS)
+    assert isinstance(build_pipeline(make_config(prompt_file), data_dir), ClosedBookPipeline)
+    assert isinstance(build_pipeline(make_oracle_config(prompt_file), data_dir), OraclePipeline)
+
+
+def test_build_pipeline_picks_dense(data_dir, prompt_file):
+    pytest.importorskip("faiss")
+    config = make_config(prompt_file, embedder="fake-embedder", k=2)
+    assert isinstance(build_pipeline(config, data_dir), DensePipeline)
+
+
+def test_pipeline_is_abstract(data_dir, prompt_file):
+    with pytest.raises(TypeError):
+        Pipeline(make_config(prompt_file), data_dir)
 
 
 def test_retrieval_without_embedder_raises(data_dir, prompt_file):
     with pytest.raises(ValueError, match=r"models\.embedder"):
-        Pipeline(make_config(prompt_file, k=2), data_dir)
+        build_pipeline(make_config(prompt_file, k=2), data_dir)
 
 
 def test_missing_prompt_file_raises(data_dir, tmp_path):
     with pytest.raises(FileNotFoundError):
-        Pipeline(make_config(str(tmp_path / "nope.txt")), data_dir)
+        build_pipeline(make_config(str(tmp_path / "nope.txt")), data_dir)
 
 
 def test_missing_split_raises(data_dir, prompt_file):
     config = make_config(prompt_file).model_copy(update={"split": "hidden"})
     with pytest.raises(FileNotFoundError):
-        Pipeline(config, data_dir)
+        build_pipeline(config, data_dir)
 
 
 # --------------------------------------------------------------------------- run
 
 
 def test_closed_book_run_answers_every_question(data_dir, prompt_file):
-    answers = Pipeline(make_config(prompt_file), data_dir).run()
+    answers = build_pipeline(make_config(prompt_file), data_dir).run()
     assert answers == [
         Answer(qid="q1", answer="sina", retrieved=[]),
         Answer(qid="q2", answer="sina", retrieved=[]),
@@ -144,7 +163,7 @@ def test_closed_book_run_answers_every_question(data_dir, prompt_file):
 def test_dense_run_retrieves_top_k(data_dir, prompt_file):
     pytest.importorskip("faiss")
     config = make_config(prompt_file, embedder="fake-embedder", k=2)
-    answers = Pipeline(config, data_dir).run()
+    answers = build_pipeline(config, data_dir).run()
     assert [a.qid for a in answers] == ["q1", "q2"]
     assert [a.retrieved[0] for a in answers] == ["p1", "p2"]
     assert all(len(a.retrieved) == 2 for a in answers)
@@ -152,7 +171,7 @@ def test_dense_run_retrieves_top_k(data_dir, prompt_file):
 
 
 def test_save_writes_answers_as_jsonl(data_dir, prompt_file, tmp_path):
-    answers = Pipeline(make_config(prompt_file), data_dir).run()
+    answers = build_pipeline(make_config(prompt_file), data_dir).run()
     path = tmp_path / "runs" / "closed_book" / "predictions.jsonl"
     Pipeline.save(str(path), answers)
     assert load_jsonl(str(path), Answer) == answers
@@ -168,12 +187,8 @@ def make_oracle_config(prompt_file: str) -> LLMConfig:
 
 
 def test_oracle_run_uses_gold_docs_as_context(data_dir, prompt_file):
-    labels = [
-        Label(qid="q1", answer="sina", gold_doc_ids=["p1", "p3"], type="compositional"),
-        Label(qid="q2", answer="no", gold_doc_ids=["p2"], type="comparison"),
-    ]
-    write_jsonl(str(Path(data_dir) / "labels_dev.jsonl"), labels)
-    pipeline = Pipeline(make_oracle_config(prompt_file), data_dir)
+    write_jsonl(str(Path(data_dir) / "labels_dev.jsonl"), LABELS)
+    pipeline = build_pipeline(make_oracle_config(prompt_file), data_dir)
     assert pipeline.embedder is None
     assert pipeline.retriever is None
     answers = pipeline.run()
@@ -183,7 +198,7 @@ def test_oracle_run_uses_gold_docs_as_context(data_dir, prompt_file):
 
 def test_oracle_without_labels_raises(data_dir, prompt_file):
     with pytest.raises(ValueError, match="gold labels"):
-        Pipeline(make_oracle_config(prompt_file), data_dir)
+        build_pipeline(make_oracle_config(prompt_file), data_dir)
 
 
 def test_retrieval_k_required_unless_oracle():
