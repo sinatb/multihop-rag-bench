@@ -92,7 +92,9 @@ def make_config(prompt_file: str, embedder: str | None = None, k: int | None = N
         model_temp=0.0,
         embedder_name=embedder,
         reranker_name=None,
-        retrieval_conf=None if k is None else RetrievalConfig(unit="passage", k=k),
+        retrieval_conf=(
+            None if k is None else RetrievalConfig(unit="passage", method="dense", k=k)
+        ),
         max_context_tokens=1800,
         prompt_file=prompt_file,
     )
@@ -182,7 +184,7 @@ def test_save_writes_answers_as_jsonl(data_dir, prompt_file, tmp_path):
 
 def make_oracle_config(prompt_file: str) -> LLMConfig:
     return make_config(prompt_file).model_copy(
-        update={"system_name": "oracle_context", "retrieval_conf": RetrievalConfig(unit="oracle")}
+        update={"system_name": "oracle_context", "retrieval_conf": RetrievalConfig(unit="passage", method="oracle")}
     )
 
 
@@ -203,8 +205,18 @@ def test_oracle_without_labels_raises(data_dir, prompt_file):
 
 def test_retrieval_k_required_unless_oracle():
     with pytest.raises(ValueError, match="k is required"):
-        RetrievalConfig(unit="passage")
-    assert RetrievalConfig(unit="oracle").is_oracle
+        RetrievalConfig(unit="passage", method="dense")
+    oracle = RetrievalConfig(unit="passage", method="oracle")
+    assert oracle.is_oracle
+    assert oracle.k is None
+    assert not RetrievalConfig(unit="passage", method="bm25", k=5).is_oracle
+
+
+def test_retrieval_method_is_required_and_checked():
+    with pytest.raises(ValueError):
+        RetrievalConfig(unit="passage", k=5)
+    with pytest.raises(ValueError):
+        RetrievalConfig(unit="passage", method="bm52", k=5)
 
 
 @pytest.mark.parametrize("name", ["closed_book", "oracle_context", "dense_rag"])

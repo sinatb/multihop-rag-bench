@@ -1,22 +1,25 @@
+from typing import Literal
+
 import yaml
 from pydantic import BaseModel, model_validator
 
-ORACLE_UNIT = "oracle"
+ORACLE_METHOD = "oracle"
 
 
 class RetrievalConfig(BaseModel):
     unit: str
+    method : Literal["oracle", "dense", "bm25", "hybrid"]
     k: int | None = None
 
     @model_validator(mode="after")
     def k_required_unless_oracle(self) -> "RetrievalConfig":
-        if self.unit != ORACLE_UNIT and self.k is None:
-            raise ValueError(f"settings.retrieval.k is required for unit '{self.unit}'")
+        if self.method != ORACLE_METHOD and self.k is None:
+            raise ValueError(f"settings.retrieval.k is required for method '{self.method}'")
         return self
 
     @property
     def is_oracle(self) -> bool:
-        return self.unit == ORACLE_UNIT
+        return self.method == ORACLE_METHOD
 
 
 class LLMConfig(BaseModel):
@@ -47,7 +50,9 @@ def parse_config(path: str) -> LLMConfig:
         retrieval_conf=(
             None
             if retrieval is None
-            else RetrievalConfig(unit=retrieval["unit"], k=retrieval.get("k"))
+            else RetrievalConfig(unit=retrieval["unit"],
+                                 method=retrieval.get("method"),
+                                 k=retrieval.get("k"))
         ),
         max_context_tokens=data["settings"]["max_context_tokens"],
         prompt_file=data["settings"]["prompt_file"],

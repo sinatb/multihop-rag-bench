@@ -36,7 +36,7 @@ def make_config(prompt_file: str) -> dict:
             "reranker": None,
         },
         "settings": {
-            "retrieval": {"unit": "passage", "k": 5},
+            "retrieval": {"unit": "passage", "method": "dense", "k": 5},
             "max_context_tokens": 1800,
             "prompt_file": prompt_file,
         },
@@ -92,19 +92,25 @@ def test_parse_config_reads_all_fields(config_file, prompt_file):
         model_temp=0.0,
         embedder_name=None,
         reranker_name=None,
-        retrieval_conf=RetrievalConfig(unit="passage", k=5),
+        retrieval_conf=RetrievalConfig(unit="passage", method="dense", k=5),
         max_context_tokens=1800,
         prompt_file=str(prompt_file),
     )
 
 
-def test_parse_config_example_run_config():
-    config = parse_config(str(EXAMPLE_CONFIG))
+def test_parse_config_example_run_config(tmp_path):
+    # The starter example predates settings.retrieval.method, so add it to a copy.
+    data = yaml.safe_load(EXAMPLE_CONFIG.read_text(encoding="utf-8"))
+    data["settings"]["retrieval"]["method"] = "dense"
+    path = tmp_path / "example_run_config.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+
+    config = parse_config(str(path))
     assert config.model_name == "Qwen/Qwen3-8B"
     assert config.split == "hidden"
     assert config.embedder_name == "BAAI/bge-small-en-v1.5"
     assert config.reranker_name is None
-    assert config.retrieval_conf == RetrievalConfig(unit="passage", k=5)
+    assert config.retrieval_conf == RetrievalConfig(unit="passage", method="dense", k=5)
     assert config.prompt_file == "prompts/strict.txt"
 
 
