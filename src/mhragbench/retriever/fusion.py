@@ -1,5 +1,5 @@
-from collections.abc import Collection, Sequence
 from collections import defaultdict
+from collections.abc import Collection, Sequence
 
 from mhragbench.data.base import Document, Question
 from mhragbench.data.loader import BaseIndex

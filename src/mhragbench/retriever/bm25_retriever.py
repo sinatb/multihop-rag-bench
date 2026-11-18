@@ -1,11 +1,12 @@
+from collections import Counter, defaultdict
 from collections.abc import Collection
 
 import numpy as np
-from collections import Counter, defaultdict
 
 from mhragbench.data.base import Document, Question
 from mhragbench.data.loader import BaseIndex
 from mhragbench.retriever.tokenizer import Tokenizer
+
 
 class BM25Retriever:
     def __init__(
