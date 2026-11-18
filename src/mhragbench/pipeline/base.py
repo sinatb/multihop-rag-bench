@@ -28,7 +28,6 @@ class Pipeline(ABC):
         # Note that client is not provided to Generator because we want a simple transformer client in kaggle
         self.generator = BasicGenerator(config.model_name, system_prompt)
 
-        # Create the embedder and retriever, Implementation details is left to concrete pipelines.
         self.embedder = None
         self.retriever = None
 

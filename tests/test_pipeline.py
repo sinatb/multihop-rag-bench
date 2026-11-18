@@ -4,6 +4,7 @@ The LLM client and sentence-transformers are replaced by fake modules, and the p
 tiny course pack written to a temp dir, so nothing here needs torch or a model.
 """
 
+import re
 import sys
 import types
 from pathlib import Path
@@ -13,12 +14,15 @@ import numpy as np
 import pytest
 
 from mhragbench.data.base import Answer, Document, Label, Question
-from mhragbench.data.loader import load_jsonl, write_jsonl
+from mhragbench.data.loader import BaseIndex, load_jsonl, write_jsonl
 from mhragbench.pipeline.base import Pipeline
 from mhragbench.pipeline.closed_book_pipeline import ClosedBookPipeline
-from mhragbench.pipeline.dense_pipeline import DensePipeline
-from mhragbench.pipeline.oracle_pipeline import OraclePipeline
 from mhragbench.pipeline.pipeline_generator import build_pipeline
+from mhragbench.pipeline.retrieval_pipeline import RetrievalPipeline
+from mhragbench.retriever.bm25_retriever import BM25Retriever
+from mhragbench.retriever.dense_retriever import DenseRetriever
+from mhragbench.retriever.fusion import HybridRetriever
+from mhragbench.retriever.oracle_retriever import OracleRetriever
 from mhragbench.utils.config import LLMConfig, RetrievalConfig, parse_config
 
 SYSTEM_PROMPT = "Answer with a short phrase only."
@@ -84,7 +88,10 @@ def prompt_file(tmp_path: Path) -> str:
     return str(path)
 
 
-def make_config(prompt_file: str, embedder: str | None = None, k: int | None = None) -> LLMConfig:
+def make_config(
+    prompt_file: str, embedder: str | None = None, k: int | None = None, method: str = "dense"
+) -> LLMConfig:
+    """No k means closed book (retrieval: null)."""
     return LLMConfig(
         system_name="closed_book",
         model_name="Qwen/Qwen3-8B",
@@ -93,7 +100,7 @@ def make_config(prompt_file: str, embedder: str | None = None, k: int | None = N
         embedder_name=embedder,
         reranker_name=None,
         retrieval_conf=(
-            None if k is None else RetrievalConfig(unit="passage", method="dense", k=k)
+            None if k is None else RetrievalConfig(unit="passage", method=method, k=k)
         ),
         max_context_tokens=1800,
         prompt_file=prompt_file,
@@ -117,16 +124,38 @@ def test_pipeline_loads_corpus_and_split(data_dir, prompt_file):
     assert pipeline.questions_index.item_ids == ["q1", "q2"]
 
 
-def test_build_pipeline_picks_type_from_retrieval(data_dir, prompt_file):
-    write_jsonl(str(Path(data_dir) / "labels_dev.jsonl"), LABELS)
+def test_build_pipeline_without_retrieval_is_closed_book(data_dir, prompt_file):
     assert isinstance(build_pipeline(make_config(prompt_file), data_dir), ClosedBookPipeline)
-    assert isinstance(build_pipeline(make_oracle_config(prompt_file), data_dir), OraclePipeline)
+
+
+def test_build_pipeline_sends_oracle_through_retrieval_pipeline(data_dir, prompt_file):
+    write_jsonl(str(Path(data_dir) / "labels_dev.jsonl"), LABELS)
+    pipeline = build_pipeline(make_oracle_config(prompt_file), data_dir)
+    assert isinstance(pipeline, RetrievalPipeline)
+    assert isinstance(pipeline.retriever, OracleRetriever)
 
 
 def test_build_pipeline_picks_dense(data_dir, prompt_file):
     pytest.importorskip("faiss")
-    config = make_config(prompt_file, embedder="fake-embedder", k=2)
-    assert isinstance(build_pipeline(config, data_dir), DensePipeline)
+    pipeline = build_pipeline(make_config(prompt_file, embedder="fake-embedder", k=2), data_dir)
+    assert isinstance(pipeline, RetrievalPipeline)
+    assert isinstance(pipeline.retriever, DenseRetriever)
+    assert pipeline.embedder is not None
+
+
+def test_build_pipeline_picks_bm25_without_an_embedder(data_dir, prompt_file):
+    pipeline = build_pipeline(make_config(prompt_file, k=2, method="bm25"), data_dir)
+    assert isinstance(pipeline, RetrievalPipeline)
+    assert isinstance(pipeline.retriever, BM25Retriever)
+    assert pipeline.embedder is None
+
+
+def test_build_pipeline_picks_hybrid(data_dir, prompt_file):
+    pytest.importorskip("faiss")
+    config = make_config(prompt_file, embedder="fake-embedder", k=2, method="hybrid")
+    pipeline = build_pipeline(config, data_dir)
+    assert isinstance(pipeline.retriever, HybridRetriever)
+    assert [type(r) for r in pipeline.retriever.retrievers] == [DenseRetriever, BM25Retriever]
 
 
 def test_pipeline_is_abstract(data_dir, prompt_file):
@@ -134,9 +163,15 @@ def test_pipeline_is_abstract(data_dir, prompt_file):
         Pipeline(make_config(prompt_file), data_dir)
 
 
-def test_retrieval_without_embedder_raises(data_dir, prompt_file):
+@pytest.mark.parametrize("method", ["dense", "hybrid"])
+def test_embedding_methods_without_embedder_raise(data_dir, prompt_file, method):
     with pytest.raises(ValueError, match=r"models\.embedder"):
-        build_pipeline(make_config(prompt_file, k=2), data_dir)
+        build_pipeline(make_config(prompt_file, k=2, method=method), data_dir)
+
+
+def test_retrieval_pipeline_without_retrieval_settings_raises(data_dir, prompt_file):
+    with pytest.raises(ValueError, match=re.escape("settings.retrieval")):
+        RetrievalPipeline(make_config(prompt_file), data_dir)
 
 
 def test_missing_prompt_file_raises(data_dir, tmp_path):
@@ -172,6 +207,19 @@ def test_dense_run_retrieves_top_k(data_dir, prompt_file):
     assert "[p1] Sina" in FakeClient.instances[0].calls[0][1]
 
 
+def test_bm25_run_retrieves_by_keyword(data_dir, prompt_file):
+    answers = build_pipeline(make_config(prompt_file, k=1, method="bm25"), data_dir).run()
+    assert [a.retrieved for a in answers] == [["p1"], ["p2"]]
+
+
+def test_hybrid_run_retrieves_top_k(data_dir, prompt_file):
+    pytest.importorskip("faiss")
+    config = make_config(prompt_file, embedder="fake-embedder", k=2, method="hybrid")
+    answers = build_pipeline(config, data_dir).run()
+    assert [a.retrieved[0] for a in answers] == ["p1", "p2"]
+    assert all(len(a.retrieved) == 2 for a in answers)
+
+
 def test_save_writes_answers_as_jsonl(data_dir, prompt_file, tmp_path):
     answers = build_pipeline(make_config(prompt_file), data_dir).run()
     path = tmp_path / "runs" / "closed_book" / "predictions.jsonl"
@@ -192,7 +240,7 @@ def test_oracle_run_uses_gold_docs_as_context(data_dir, prompt_file):
     write_jsonl(str(Path(data_dir) / "labels_dev.jsonl"), LABELS)
     pipeline = build_pipeline(make_oracle_config(prompt_file), data_dir)
     assert pipeline.embedder is None
-    assert pipeline.retriever is None
+    assert pipeline.k is None
     answers = pipeline.run()
     assert [a.retrieved for a in answers] == [["p1", "p3"], ["p2"]]
     assert "[p3] Cat" in FakeClient.instances[0].calls[0][1]
@@ -201,6 +249,22 @@ def test_oracle_run_uses_gold_docs_as_context(data_dir, prompt_file):
 def test_oracle_without_labels_raises(data_dir, prompt_file):
     with pytest.raises(ValueError, match="gold labels"):
         build_pipeline(make_oracle_config(prompt_file), data_dir)
+
+
+@pytest.fixture
+def oracle_retriever() -> OracleRetriever:
+    return OracleRetriever(documents=BaseIndex(DOCUMENTS), labels_index=BaseIndex(LABELS))
+
+
+def test_oracle_retriever_returns_all_gold_docs_in_label_order(oracle_retriever):
+    assert oracle_retriever.search(QUESTIONS[0]) == [("p1", 1.0), ("p3", 1.0)]
+    assert [d.doc_id for d in oracle_retriever.retrieve(QUESTIONS[0])] == ["p1", "p3"]
+
+
+def test_oracle_retriever_honours_k_and_exclude(oracle_retriever):
+    assert oracle_retriever.search(QUESTIONS[0], k=1) == [("p1", 1.0)]
+    assert oracle_retriever.search(QUESTIONS[0], exclude={"p1"}) == [("p3", 1.0)]
+    assert oracle_retriever.search(QUESTIONS[1], exclude={"p2"}) == []
 
 
 def test_retrieval_k_required_unless_oracle():
