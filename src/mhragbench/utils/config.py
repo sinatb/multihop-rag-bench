@@ -8,7 +8,7 @@ ORACLE_METHOD = "oracle"
 
 class RetrievalConfig(BaseModel):
     unit: str
-    method : Literal["oracle", "dense", "bm25", "hybrid"]
+    method: Literal["oracle", "dense", "bm25", "hybrid"]
     k: int | None = None
 
     @model_validator(mode="after")
@@ -50,9 +50,9 @@ def parse_config(path: str) -> LLMConfig:
         retrieval_conf=(
             None
             if retrieval is None
-            else RetrievalConfig(unit=retrieval["unit"],
-                                 method=retrieval.get("method"),
-                                 k=retrieval.get("k"))
+            else RetrievalConfig(
+                unit=retrieval["unit"], method=retrieval.get("method"), k=retrieval.get("k")
+            )
         ),
         max_context_tokens=data["settings"]["max_context_tokens"],
         prompt_file=data["settings"]["prompt_file"],

@@ -16,7 +16,7 @@ def reciprocal_rank_fusion(
         if len(set(ranking)) != len(ranking):
             raise ValueError(f"duplicate doc_id in ranking: {ranking}")
         for index, doc_id in enumerate(ranking):
-            scores[doc_id] += 1 / (k + index + 1) 
+            scores[doc_id] += 1 / (k + index + 1)
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))
 
 

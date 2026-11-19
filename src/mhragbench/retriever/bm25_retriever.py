@@ -62,10 +62,9 @@ class BM25Retriever:
             t: float(np.log(1 + (n - len(idx) + 0.5) / (len(idx) + 0.5)))
             for t, (idx, _) in self.postings.items()
         }
-        # calculate the denominator of each 
+        # calculate the denominator of each
         self._norm = self.k1 * (1 - self.b + self.b * self.doc_len / self.avgdl)
 
-        
     def score_tokens(self, query: list[str]) -> np.ndarray:
         scores = np.zeros(self.n_docs)
         for token in query:
@@ -73,9 +72,11 @@ class BM25Retriever:
             if posting is None:
                 continue
             idx, occurrence = posting
-            scores[idx] += (self.idf[token]
-                            *(occurrence * (self.k1 + 1))
-                            /(occurrence + self.k1 * (1 - self.b + self.b*(self.doc_len[idx]/self.avgdl))))
+            scores[idx] += (
+                self.idf[token]
+                * (occurrence * (self.k1 + 1))
+                / (occurrence + self.k1 * (1 - self.b + self.b * (self.doc_len[idx] / self.avgdl)))
+            )
         return scores
 
     def scores(self, question: Question) -> np.ndarray:

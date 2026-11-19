@@ -99,9 +99,7 @@ def make_config(
         model_temp=0.0,
         embedder_name=embedder,
         reranker_name=None,
-        retrieval_conf=(
-            None if k is None else RetrievalConfig(unit="passage", method=method, k=k)
-        ),
+        retrieval_conf=(None if k is None else RetrievalConfig(unit="passage", method=method, k=k)),
         max_context_tokens=1800,
         prompt_file=prompt_file,
     )
@@ -232,7 +230,10 @@ def test_save_writes_answers_as_jsonl(data_dir, prompt_file, tmp_path):
 
 def make_oracle_config(prompt_file: str) -> LLMConfig:
     return make_config(prompt_file).model_copy(
-        update={"system_name": "oracle_context", "retrieval_conf": RetrievalConfig(unit="passage", method="oracle")}
+        update={
+            "system_name": "oracle_context",
+            "retrieval_conf": RetrievalConfig(unit="passage", method="oracle"),
+        }
     )
 
 
