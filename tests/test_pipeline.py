@@ -461,3 +461,92 @@ def test_shipped_configs_have_no_masking_or_title(name):
     config = parse_config(str(Path(__file__).parents[1] / "configs" / f"{name}.yml"))
     assert config.masking is None
     assert config.retrieval_conf is None or config.retrieval_conf.include_title is False
+
+
+# --------------------------------------------------------------------------- sentence units
+
+
+SENTENCE_DOCUMENTS = [
+    Document(
+        doc_id="p1",
+        title="Sina",
+        text="sina lives here. sina is a good boy",
+        sentences=["sina lives here.", "sina is a good boy"],
+    ),
+    Document(
+        doc_id="p2", title="Boat", text="a boat is not a boy", sentences=["a boat is not a boy"]
+    ),
+    Document(
+        doc_id="p3",
+        title="Cat",
+        text="a cat is a cat. the cat is good",
+        sentences=["a cat is a cat.", "the cat is good"],
+    ),
+]
+
+
+@pytest.fixture
+def sentence_data_dir(tmp_path: Path) -> str:
+    write_jsonl(str(tmp_path / "corpus.jsonl"), SENTENCE_DOCUMENTS)
+    write_jsonl(str(tmp_path / "questions_dev.jsonl"), QUESTIONS)
+    write_jsonl(str(tmp_path / "labels_dev.jsonl"), LABELS)
+    return str(tmp_path)
+
+
+def make_sentence_config(prompt_file: str, method: str, k: int = 3) -> LLMConfig:
+    embedder = None if method == "bm25" else "fake-embedder"
+    config = make_config(prompt_file, embedder=embedder, k=k, method=method)
+    return config.model_copy(
+        update={"retrieval_conf": config.retrieval_conf.model_copy(update={"unit": "sentence"})}
+    )
+
+
+@pytest.mark.parametrize("method", ["dense", "bm25", "hybrid"])
+def test_sentence_unit_retrieves_passage_ids(sentence_data_dir, prompt_file, method):
+    if method != "bm25":
+        pytest.importorskip("faiss")
+    pipeline = build_pipeline(make_sentence_config(prompt_file, method), sentence_data_dir)
+    assert pipeline.units.item_ids == ["p1#0", "p1#1", "p2#0", "p3#0", "p3#1"]
+    answers = pipeline.run()
+    for answer in answers:
+        assert set(answer.retrieved) <= {"p1", "p2", "p3"}
+        assert len(answer.retrieved) == len(set(answer.retrieved))
+    assert answers[0].retrieved[0] == "p1"
+    # the model sees whole passages, not single sentences
+    assert "sina lives here. sina is a good boy" in FakeClient.instances[0].calls[0][1]
+
+
+def test_dense_sentence_unit_embeds_sentences_with_title(sentence_data_dir, prompt_file):
+    pytest.importorskip("faiss")
+    config = make_sentence_config(prompt_file, "dense")
+    config = config.model_copy(
+        update={"retrieval_conf": config.retrieval_conf.model_copy(update={"include_title": True})}
+    )
+    pipeline = build_pipeline(config, sentence_data_dir)
+    assert pipeline.embedder.model.encoded[:2] == [
+        "Sina: sina lives here.",
+        "Sina: sina is a good boy",
+    ]
+
+
+def test_passage_unit_has_no_sentence_index(sentence_data_dir, prompt_file):
+    pipeline = build_pipeline(make_config(prompt_file, k=2, method="bm25"), sentence_data_dir)
+    assert pipeline.units is None
+
+
+@pytest.mark.parametrize("method", ["dense", "bm25", "hybrid"])
+def test_masking_with_sentence_units_hides_every_gold_sentence(
+    sentence_data_dir, prompt_file, method
+):
+    if method != "bm25":
+        pytest.importorskip("faiss")
+    config = make_sentence_config(prompt_file, method).model_copy(update={"masking": "gold"})
+    answers = build_pipeline(config, sentence_data_dir).run()
+    gold = {label.qid: set(label.gold_doc_ids) for label in LABELS}
+    for answer in answers:
+        assert not gold[answer.qid] & set(answer.retrieved)
+
+
+def test_retrieval_unit_is_checked():
+    with pytest.raises(ValueError):
+        RetrievalConfig(unit="paragraph", method="bm25", k=5)

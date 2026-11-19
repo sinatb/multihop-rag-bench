@@ -1,13 +1,15 @@
 from pathlib import Path
 
-from mhragbench.data.base import Answer, Label, Question
+from mhragbench.data.base import Answer, Document, Label, Question
 from mhragbench.data.loader import BaseIndex, load_jsonl
 from mhragbench.embedder.simple_embedder import SimpleEmbedder
 from mhragbench.pipeline.base import DEFAULT_DATA_DIR, Pipeline
+from mhragbench.retriever.base import Retriever
 from mhragbench.retriever.bm25_retriever import BM25Retriever
 from mhragbench.retriever.dense_retriever import DenseRetriever
 from mhragbench.retriever.fusion import HybridRetriever
 from mhragbench.retriever.oracle_retriever import OracleRetriever
+from mhragbench.retriever.sentence_pool import MaxPoolRetriever, sentence_index
 from mhragbench.utils.config import LLMConfig
 
 EMBEDDER_METHODS = ("dense", "hybrid")
@@ -24,18 +26,17 @@ class RetrievalPipeline(Pipeline):
         # None for oracle, which returns every gold doc.
         self.k = conf.k
         labels_path = Path(data_dir) / f"labels_{config.split}.jsonl"
+        # creating index for sentences
+        self.units = sentence_index(self.documents_index) if conf.unit == "sentence" else None
 
         match conf.method:
             case "dense":
                 self.retriever = self._dense(config.embedder_name, conf.include_title)
             case "bm25":
-                self.retriever = BM25Retriever(self.documents_index)
+                self.retriever = self._bm25()
             case "hybrid":
                 self.retriever = HybridRetriever(
-                    [
-                        self._dense(config.embedder_name, conf.include_title),
-                        BM25Retriever(self.documents_index),
-                    ],
+                    [self._dense(config.embedder_name, conf.include_title), self._bm25()],
                     self.documents_index,
                 )
             case "oracle":
@@ -50,14 +51,24 @@ class RetrievalPipeline(Pipeline):
             self._labels(labels_path, "gold masking") if config.masking == "gold" else None
         )
 
-    def _dense(self, embedder_name: str, include_title: bool = False) -> DenseRetriever:
+    def _index(self) -> BaseIndex[Document]:
+        return self.documents_index if self.units is None else self.units
+
+    def _pooled(self, retriever: Retriever) -> Retriever:
+        if self.units is None:
+            return retriever
+        return MaxPoolRetriever(retriever, self.documents_index, self.units)
+
+    def _dense(self, embedder_name: str, include_title: bool = False) -> Retriever:
+        index = self._index()
         self.embedder = SimpleEmbedder(embedder_name, include_title=include_title)
-        embeddings = self.embedder.embed_documents(list(self.documents_index))
-        return DenseRetriever(
-            document_embeddings=embeddings,
-            documents=self.documents_index,
-            embedder=self.embedder,
+        embeddings = self.embedder.embed_documents(list(index))
+        return self._pooled(
+            DenseRetriever(document_embeddings=embeddings, documents=index, embedder=self.embedder)
         )
+
+    def _bm25(self) -> Retriever:
+        return self._pooled(BM25Retriever(self._index()))
 
     @staticmethod
     def _labels(labels_path: Path, purpose: str) -> BaseIndex[Label]:

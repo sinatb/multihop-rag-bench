@@ -7,7 +7,8 @@ ORACLE_METHOD = "oracle"
 
 
 class RetrievalConfig(BaseModel):
-    unit: str
+    # sentence: retrieve sentences, rank passages by their best sentence (max-pooling)
+    unit: Literal["passage", "sentence"]
     method: Literal["oracle", "dense", "bm25", "hybrid"]
     k: int | None = None
     include_title: bool = False
