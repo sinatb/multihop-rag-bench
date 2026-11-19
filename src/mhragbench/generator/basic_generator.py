@@ -3,13 +3,12 @@ from mhragbench.generator.base import LLMClient
 
 
 class BasicGenerator:
-    """
-    Answers a question with a single LLM call: the prompt file is the system prompt and the
-    question (plus any context passages) is the user message. No retrieval or reranking.
-    """
-
     def __init__(
-        self, model_name: str, system_prompt: str, client: LLMClient | None = None
+        self,
+        model_name: str,
+        system_prompt: str,
+        client: LLMClient | None = None,
+        context_limit: int | None = None,
     ) -> None:
         self.system_prompt = system_prompt
         if client is None:
@@ -18,16 +17,30 @@ class BasicGenerator:
 
             client = TransformersClient(model_name)
         self.client = client
+        self.context_limit = context_limit
 
-    def build_prompt(self, question: Question, context: list[Document]) -> str:
+    @staticmethod
+    def render_prompt(question: Question, context: list[Document]) -> str:
         if not context:
             return f"Question: {question.question}\nAnswer:"
         passages = "\n\n".join(f"[{doc.doc_id}] {doc.title}\n{doc.text}" for doc in context)
         return f"Context:\n{passages}\n\nQuestion: {question.question}\nAnswer:"
 
+    def build_prompt(self, question: Question, context: list[Document]) -> str:
+        if self.context_limit is None:
+            return self.render_prompt(question, context)
+        kept: list[Document] = []
+        for doc in context:
+            if (
+                self.client.count_tokens(self.render_prompt(question, [*kept, doc]))
+                > self.context_limit
+            ):
+                break
+            kept.append(doc)
+        return self.render_prompt(question, kept)
+
     @staticmethod
     def parse_answer(response: str) -> str:
-        """Take the first non-empty line of the response and drop a leading 'Answer:'."""
         for line in response.splitlines():
             line = line.strip()
             if line:

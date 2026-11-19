@@ -53,6 +53,10 @@ class FakeClient:
         self.calls.append((system, user))
         return "Answer: sina"
 
+    def count_tokens(self, text: str) -> int:
+        # whitespace words stand in for the LLM tokenizer
+        return len(text.split())
+
 
 class FakeSentenceTransformer:
     def __init__(self, name: str) -> None:
@@ -114,6 +118,11 @@ def test_closed_book_pipeline_has_no_embedder_or_retriever(data_dir, prompt_file
     assert pipeline.retriever is None
     assert pipeline.generator.system_prompt == SYSTEM_PROMPT
     assert FakeClient.instances[0].model == "Qwen/Qwen3-8B"
+
+
+def test_pipeline_passes_context_budget_to_generator(data_dir, prompt_file):
+    pipeline = build_pipeline(make_config(prompt_file), data_dir)
+    assert pipeline.generator.context_limit == 1800
 
 
 def test_pipeline_loads_corpus_and_split(data_dir, prompt_file):

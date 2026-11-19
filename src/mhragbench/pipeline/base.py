@@ -26,7 +26,9 @@ class Pipeline(ABC):
 
         system_prompt = Path(config.prompt_file).read_text(encoding="utf-8").strip()
         # Note that client is not provided to Generator because we want a simple transformer client in kaggle
-        self.generator = BasicGenerator(config.model_name, system_prompt)
+        self.generator = BasicGenerator(
+            config.model_name, system_prompt, context_limit=config.max_context_tokens
+        )
 
         self.embedder = None
         self.retriever = None

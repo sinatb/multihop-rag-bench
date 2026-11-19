@@ -52,6 +52,10 @@ class FakeClient:
         self.calls.append((system, user))
         return self.response
 
+    def count_tokens(self, text: str) -> int:
+        # whitespace words stand in for the LLM tokenizer
+        return len(text.split())
+
 
 # --------------------------------------------------------------------------- fixtures
 
@@ -221,3 +225,77 @@ def test_generate_parses_raw_response():
     client = FakeClient("Answer: sina\nIt says so in doc_1.")
     result = BasicGenerator(MODEL_NAME, SYSTEM_PROMPT, client=client).generate(QUESTION)
     assert result.answer == "sina"
+
+
+# --------------------------------------------------------------------------- context budget
+
+
+def budget_generator(client: FakeClient, limit: int | None) -> BasicGenerator:
+    return BasicGenerator(MODEL_NAME, SYSTEM_PROMPT, client=client, context_limit=limit)
+
+
+def prompt_tokens(client: FakeClient, n_docs: int) -> int:
+    """Tokens of the full prompt with the first n_docs of CONTEXT."""
+    return client.count_tokens(BasicGenerator.render_prompt(QUESTION, CONTEXT[:n_docs]))
+
+
+def test_no_limit_keeps_every_passage(client):
+    assert budget_generator(client, None).build_prompt(
+        QUESTION, CONTEXT
+    ) == BasicGenerator.render_prompt(QUESTION, CONTEXT)
+
+
+def test_budget_that_fits_everything_keeps_every_passage(client):
+    limit = prompt_tokens(client, len(CONTEXT)) + 100
+    prompt = budget_generator(client, limit).build_prompt(QUESTION, CONTEXT)
+    assert prompt == BasicGenerator.render_prompt(QUESTION, CONTEXT)
+
+
+def test_budget_exactly_on_a_boundary_keeps_that_passage(client):
+    limit = prompt_tokens(client, 1)
+    prompt = budget_generator(client, limit).build_prompt(QUESTION, CONTEXT)
+    assert prompt == BasicGenerator.render_prompt(QUESTION, CONTEXT[:1])
+    assert client.count_tokens(prompt) == limit
+
+
+def test_budget_one_below_a_boundary_drops_that_passage(client):
+    limit = prompt_tokens(client, 2) - 1
+    prompt = budget_generator(client, limit).build_prompt(QUESTION, CONTEXT)
+    assert prompt == BasicGenerator.render_prompt(QUESTION, CONTEXT[:1])
+
+
+def test_budget_keeps_rank_order_and_hard_cuts(client):
+    # The budget fits doc_1 + doc_2, but "big" sits between them. A hard cut stops at "big"
+    # and never skips ahead to the lower-ranked doc_2.
+    big = Document(doc_id="big", title="Big", text="word " * 50, sentences=[])
+    limit = prompt_tokens(client, 2)
+    context = [CONTEXT[0], big, CONTEXT[1]]
+    prompt = budget_generator(client, limit).build_prompt(QUESTION, context)
+    assert prompt == BasicGenerator.render_prompt(QUESTION, CONTEXT[:1])
+
+
+def test_budget_smaller_than_first_passage_falls_back_to_no_context(client):
+    limit = prompt_tokens(client, 1) - 1
+    prompt = budget_generator(client, limit).build_prompt(QUESTION, CONTEXT)
+    assert prompt == f"Question: {QUESTION.question}\nAnswer:"
+
+
+@pytest.mark.parametrize("limit", [5, 12, 15, 20, 25, 30, 1000])
+def test_budget_is_never_exceeded_when_context_is_kept(client, limit):
+    prompt = budget_generator(client, limit).build_prompt(QUESTION, CONTEXT)
+    if prompt.startswith("Context:"):
+        assert client.count_tokens(prompt) <= limit
+
+
+def test_budget_counts_the_full_prompt_not_passages_alone(client):
+    # The passages alone fit, but not together with the header, separators and question.
+    passages_only = sum(client.count_tokens(f"[{d.doc_id}] {d.title}\n{d.text}") for d in CONTEXT)
+    prompt = budget_generator(client, passages_only).build_prompt(QUESTION, CONTEXT)
+    assert prompt != BasicGenerator.render_prompt(QUESTION, CONTEXT)
+
+
+def test_generate_keeps_full_ranking_in_retrieved_when_context_is_cut(client):
+    limit = prompt_tokens(client, 1)
+    answer = budget_generator(client, limit).generate(QUESTION, CONTEXT)
+    assert answer.retrieved == ["doc_1", "doc_2"]
+    assert "[doc_2]" not in client.calls[0][1]
