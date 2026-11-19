@@ -13,6 +13,7 @@ from typing import ClassVar
 
 import numpy as np
 import pytest
+import yaml
 
 from mhragbench.data.base import Answer, Document, Label, Question
 from mhragbench.data.loader import BaseIndex, load_jsonl, write_jsonl
@@ -70,8 +71,12 @@ class FakeClient:
 class FakeSentenceTransformer:
     def __init__(self, name: str) -> None:
         self.name = name
+        self.encoded: list[str] = []
 
-    def encode(self, text: str, **kwargs) -> np.ndarray:
+    def encode(self, text: str | list[str], **kwargs) -> np.ndarray:
+        if isinstance(text, list):
+            return np.stack([self.encode(t, **kwargs) for t in text])
+        self.encoded.append(text)
         # one axis per keyword, so retrieval order is predictable
         return np.array([text.count("good"), text.count("boat"), text.count("cat")], dtype=float)
 
@@ -347,3 +352,112 @@ def test_shipped_configs_parse(name):
     config = parse_config(str(Path(__file__).parents[1] / "configs" / f"{name}.yml"))
     assert config.system_name == name
     assert Path(Path(__file__).parents[1] / config.prompt_file).exists()
+
+
+# --------------------------------------------------------------------------- gold masking
+
+
+def make_masked_config(prompt_file: str, method: str) -> LLMConfig:
+    embedder = None if method == "bm25" else "fake-embedder"
+    return make_config(prompt_file, embedder=embedder, k=2, method=method).model_copy(
+        update={"masking": "gold"}
+    )
+
+
+@pytest.mark.parametrize("method", ["dense", "bm25", "hybrid"])
+def test_masked_run_never_retrieves_or_shows_gold(data_dir, prompt_file, method):
+    if method != "bm25":
+        pytest.importorskip("faiss")
+    write_jsonl(str(Path(data_dir) / "labels_dev.jsonl"), LABELS)
+    answers = build_pipeline(make_masked_config(prompt_file, method), data_dir).run()
+    gold = {label.qid: set(label.gold_doc_ids) for label in LABELS}
+    for answer in answers:
+        assert answer.retrieved, "masking only removes gold, other passages remain"
+        assert not gold[answer.qid] & set(answer.retrieved)
+        assert not gold[answer.qid] & set(answer.debug.kept)
+
+
+def test_unmasked_run_does_retrieve_gold(data_dir, prompt_file):
+    # the same question without masking finds its gold passage, so the test above is not vacuous
+    answers = build_pipeline(make_config(prompt_file, k=2, method="bm25"), data_dir).run()
+    assert "p1" in answers[0].retrieved
+
+
+def test_masking_without_labels_raises(data_dir, prompt_file):
+    with pytest.raises(ValueError, match="gold masking needs gold labels"):
+        build_pipeline(make_masked_config(prompt_file, "bm25"), data_dir)
+
+
+@pytest.mark.parametrize("retrieval", [None, RetrievalConfig(unit="passage", method="oracle")])
+def test_masking_needs_a_real_retriever(prompt_file, retrieval):
+    fields = make_config(prompt_file).model_dump() | {
+        "retrieval_conf": retrieval,
+        "masking": "gold",
+    }
+    with pytest.raises(ValueError, match="masking needs"):
+        LLMConfig(**fields)
+
+
+def test_masking_is_off_by_default(data_dir, prompt_file):
+    pipeline = build_pipeline(make_config(prompt_file, k=2, method="bm25"), data_dir)
+    assert pipeline.masked_labels is None
+
+
+# --------------------------------------------------------------------------- title in embeddings
+
+
+@pytest.mark.parametrize(
+    ("include_title", "expected"),
+    [(False, "sina is a good boy"), (True, "Sina: sina is a good boy")],
+)
+def test_dense_embeds_title_only_when_asked(data_dir, prompt_file, include_title, expected):
+    pytest.importorskip("faiss")
+    config = make_config(prompt_file, embedder="fake-embedder", k=2)
+    config = config.model_copy(
+        update={
+            "retrieval_conf": config.retrieval_conf.model_copy(
+                update={"include_title": include_title}
+            )
+        }
+    )
+    pipeline = build_pipeline(config, data_dir)
+    assert pipeline.embedder.model.encoded[0] == expected
+
+
+def test_parse_config_reads_masking_and_include_title(tmp_path, prompt_file):
+    path = tmp_path / "masked.yml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "system_name": "hybrid_goldmask",
+                "split": "dev",
+                "models": {
+                    "llm": {"name": "Qwen/Qwen3-8B", "temperature": 0},
+                    "embedder": "fake-embedder",
+                    "reranker": None,
+                },
+                "settings": {
+                    "retrieval": {
+                        "unit": "passage",
+                        "method": "hybrid",
+                        "k": 10,
+                        "include_title": True,
+                    },
+                    "max_context_tokens": 1800,
+                    "prompt_file": prompt_file,
+                    "masking": "gold",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    config = parse_config(str(path))
+    assert config.masking == "gold"
+    assert config.retrieval_conf.include_title is True
+
+
+@pytest.mark.parametrize("name", ["closed_book", "oracle_context", "dense_rag"])
+def test_shipped_configs_have_no_masking_or_title(name):
+    config = parse_config(str(Path(__file__).parents[1] / "configs" / f"{name}.yml"))
+    assert config.masking is None
+    assert config.retrieval_conf is None or config.retrieval_conf.include_title is False

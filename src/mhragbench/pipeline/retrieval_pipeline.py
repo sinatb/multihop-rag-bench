@@ -23,40 +23,54 @@ class RetrievalPipeline(Pipeline):
         super().__init__(config, data_dir)
         # None for oracle, which returns every gold doc.
         self.k = conf.k
+        labels_path = Path(data_dir) / f"labels_{config.split}.jsonl"
 
         match conf.method:
             case "dense":
-                self.retriever = self._dense(config.embedder_name)
+                self.retriever = self._dense(config.embedder_name, conf.include_title)
             case "bm25":
                 self.retriever = BM25Retriever(self.documents_index)
             case "hybrid":
                 self.retriever = HybridRetriever(
-                    [self._dense(config.embedder_name), BM25Retriever(self.documents_index)],
+                    [
+                        self._dense(config.embedder_name, conf.include_title),
+                        BM25Retriever(self.documents_index),
+                    ],
                     self.documents_index,
                 )
             case "oracle":
-                self.retriever = self._oracle(Path(data_dir) / f"labels_{config.split}.jsonl")
+                labels = self._labels(labels_path, "oracle retrieval")
+                self.retriever = OracleRetriever(
+                    documents=self.documents_index, labels_index=labels
+                )
             case _:
                 raise ValueError(f"RetrievalPipeline does not handle method '{conf.method}'")
 
-    def _dense(self, embedder_name: str) -> DenseRetriever:
-        self.embedder = SimpleEmbedder(embedder_name)
-        embeddings = [self.embedder.embed_document(doc) for doc in self.documents_index]
+        self.masked_labels = (
+            self._labels(labels_path, "gold masking") if config.masking == "gold" else None
+        )
+
+    def _dense(self, embedder_name: str, include_title: bool = False) -> DenseRetriever:
+        self.embedder = SimpleEmbedder(embedder_name, include_title=include_title)
+        embeddings = self.embedder.embed_documents(list(self.documents_index))
         return DenseRetriever(
             document_embeddings=embeddings,
             documents=self.documents_index,
             embedder=self.embedder,
         )
 
-    def _oracle(self, labels_path: Path) -> OracleRetriever:
+    @staticmethod
+    def _labels(labels_path: Path, purpose: str) -> BaseIndex[Label]:
         if not labels_path.exists():
             raise ValueError(
-                f"oracle retrieval needs gold labels, but {labels_path} does not exist "
+                f"{purpose} needs gold labels, but {labels_path} does not exist "
                 "(only the dev split has labels)"
             )
-        labels = BaseIndex(load_jsonl(str(labels_path), Label))
-        return OracleRetriever(documents=self.documents_index, labels_index=labels)
+        return BaseIndex(load_jsonl(str(labels_path), Label))
 
     def answer(self, question: Question) -> Answer:
-        context = self.retriever.retrieve(question, self.k)
+        exclude = []
+        if self.masked_labels is not None:
+            exclude = self.masked_labels[question.qid].gold_doc_ids
+        context = self.retriever.retrieve(question, self.k, exclude=exclude)
         return self.generator.generate(question, context)

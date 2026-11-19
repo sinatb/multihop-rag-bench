@@ -10,6 +10,7 @@ class RetrievalConfig(BaseModel):
     unit: str
     method: Literal["oracle", "dense", "bm25", "hybrid"]
     k: int | None = None
+    include_title: bool = False
 
     @model_validator(mode="after")
     def k_required_unless_oracle(self) -> "RetrievalConfig":
@@ -35,6 +36,15 @@ class LLMConfig(BaseModel):
     # "cited": the model replies with {"answer", "cited", "abstained"} (prompts/cite_abstain.txt)
     output_format: Literal["plain", "cited"] = "plain"
     max_new_tokens: int = 32
+    masking: Literal["gold"] | None = None
+
+    @model_validator(mode="after")
+    def masking_needs_real_retrieval(self) -> "LLMConfig":
+        if self.masking is not None and (
+            self.retrieval_conf is None or self.retrieval_conf.is_oracle
+        ):
+            raise ValueError("settings.masking needs a dense, bm25 or hybrid retrieval method")
+        return self
 
 
 def parse_config(path: str) -> LLMConfig:
@@ -54,11 +64,15 @@ def parse_config(path: str) -> LLMConfig:
             None
             if retrieval is None
             else RetrievalConfig(
-                unit=retrieval["unit"], method=retrieval.get("method"), k=retrieval.get("k")
+                unit=retrieval["unit"],
+                method=retrieval.get("method"),
+                k=retrieval.get("k"),
+                include_title=retrieval.get("include_title", False),
             )
         ),
         max_context_tokens=data["settings"]["max_context_tokens"],
         prompt_file=data["settings"]["prompt_file"],
         output_format=data["settings"].get("output_format", "plain"),
         max_new_tokens=data["settings"].get("max_new_tokens", 32),
+        masking=data["settings"].get("masking"),
     )
