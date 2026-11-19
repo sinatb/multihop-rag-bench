@@ -347,11 +347,31 @@ def test_retrieval_method_is_required_and_checked():
         RetrievalConfig(unit="passage", method="bm52", k=5)
 
 
-@pytest.mark.parametrize("name", ["closed_book", "oracle_context", "dense_rag"])
-def test_shipped_configs_parse(name):
-    config = parse_config(str(Path(__file__).parents[1] / "configs" / f"{name}.yml"))
-    assert config.system_name == name
+CONFIG_DIR = Path(__file__).parents[1] / "configs"
+
+
+@pytest.mark.parametrize("path", sorted(CONFIG_DIR.glob("*.yml")), ids=lambda p: p.stem)
+def test_shipped_configs_parse(path):
+    config = parse_config(str(path))
+    assert config.system_name == path.stem
     assert Path(Path(__file__).parents[1] / config.prompt_file).exists()
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted(p for p in CONFIG_DIR.glob("*.yml") if "phase: 2" in p.read_text()),
+    ids=lambda p: p.stem,
+)
+def test_phase_2_configs_share_the_fair_comparison_settings(path):
+    # the hybrid vs dense comparison is only fair if budget, prompt, k and model match
+    config = parse_config(str(path))
+    assert config.output_format == "cited"
+    assert config.prompt_file == "prompts/cite_abstain.txt"
+    assert config.max_context_tokens == 1800
+    assert config.max_new_tokens == 128
+    assert config.retrieval_conf.k == 10
+    assert config.embedder_name == "BAAI/bge-small-en-v1.5"
+    assert config.split == "dev"
 
 
 # --------------------------------------------------------------------------- gold masking
