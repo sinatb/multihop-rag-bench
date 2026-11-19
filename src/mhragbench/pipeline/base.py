@@ -1,4 +1,6 @@
+import json
 from abc import ABC, abstractmethod
+from dataclasses import asdict
 from pathlib import Path
 
 from tqdm.auto import tqdm
@@ -27,7 +29,11 @@ class Pipeline(ABC):
         system_prompt = Path(config.prompt_file).read_text(encoding="utf-8").strip()
         # Note that client is not provided to Generator because we want a simple transformer client in kaggle
         self.generator = BasicGenerator(
-            config.model_name, system_prompt, context_limit=config.max_context_tokens
+            config.model_name,
+            system_prompt,
+            context_limit=config.max_context_tokens,
+            cite=config.output_format == "cited",
+            max_new_tokens=config.max_new_tokens,
         )
 
         self.embedder = None
@@ -51,3 +57,13 @@ class Pipeline(ABC):
     def save(path: str, answers: list[Answer]) -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         write_jsonl(path, answers)
+
+    @staticmethod
+    def save_debug(path: str, answers: list[Answer]) -> None:
+        """One line per answer that has debug info: {"qid", **AnswerDebug}."""
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            for answer in answers:
+                if answer.debug is not None:
+                    line = {"qid": answer.qid, **asdict(answer.debug)}
+                    f.write(json.dumps(line, ensure_ascii=False) + "\n")

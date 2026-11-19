@@ -32,6 +32,9 @@ class LLMConfig(BaseModel):
     retrieval_conf: RetrievalConfig | None
     max_context_tokens: int
     prompt_file: str
+    # "cited": the model replies with {"answer", "cited", "abstained"} (prompts/cite_abstain.txt)
+    output_format: Literal["plain", "cited"] = "plain"
+    max_new_tokens: int = 32
 
 
 def parse_config(path: str) -> LLMConfig:
@@ -56,4 +59,6 @@ def parse_config(path: str) -> LLMConfig:
         ),
         max_context_tokens=data["settings"]["max_context_tokens"],
         prompt_file=data["settings"]["prompt_file"],
+        output_format=data["settings"].get("output_format", "plain"),
+        max_new_tokens=data["settings"].get("max_new_tokens", 32),
     )

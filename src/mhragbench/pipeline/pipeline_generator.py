@@ -15,3 +15,4 @@ def run_pipeline(config_path: str):
     pipeline = build_pipeline(config)
     answers = pipeline.run()
     Pipeline.save(answers=answers, path=f"{config.system_name}-result")
+    Pipeline.save_debug(answers=answers, path=f"{config.system_name}-debug.jsonl")

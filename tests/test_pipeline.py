@@ -4,6 +4,7 @@ The LLM client and sentence-transformers are replaced by fake modules, and the p
 tiny course pack written to a temp dir, so nothing here needs torch or a model.
 """
 
+import json
 import re
 import sys
 import types
@@ -41,17 +42,25 @@ LABELS = [
 ]
 
 
+def without_debug(answer: Answer) -> Answer:
+    """Answer compares its debug info too, which a hand-built or loaded Answer lacks."""
+    return answer.model_copy(update={"debug": None})
+
+
 class FakeClient:
     instances: ClassVar[list["FakeClient"]] = []
 
-    def __init__(self, model: str) -> None:
+    response = "Answer: sina"
+
+    def __init__(self, model: str, max_tokens: int = 32) -> None:
         self.model = model
+        self.max_tokens = max_tokens
         self.calls: list[tuple[str, str]] = []
         FakeClient.instances.append(self)
 
     def complete(self, system: str, user: str) -> str:
         self.calls.append((system, user))
-        return "Answer: sina"
+        return self.response
 
     def count_tokens(self, text: str) -> int:
         # whitespace words stand in for the LLM tokenizer
@@ -197,7 +206,7 @@ def test_missing_split_raises(data_dir, prompt_file):
 
 def test_closed_book_run_answers_every_question(data_dir, prompt_file):
     answers = build_pipeline(make_config(prompt_file), data_dir).run()
-    assert answers == [
+    assert [without_debug(a) for a in answers] == [
         Answer(qid="q1", answer="sina", retrieved=[]),
         Answer(qid="q2", answer="sina", retrieved=[]),
     ]
@@ -231,7 +240,23 @@ def test_save_writes_answers_as_jsonl(data_dir, prompt_file, tmp_path):
     answers = build_pipeline(make_config(prompt_file), data_dir).run()
     path = tmp_path / "runs" / "closed_book" / "predictions.jsonl"
     Pipeline.save(str(path), answers)
-    assert load_jsonl(str(path), Answer) == answers
+    assert load_jsonl(str(path), Answer) == [without_debug(a) for a in answers]
+
+
+def test_save_debug_writes_one_line_per_answer(data_dir, prompt_file, tmp_path):
+    answers = build_pipeline(make_config(prompt_file), data_dir).run()
+    path = tmp_path / "closed_book-debug.jsonl"
+    Pipeline.save_debug(str(path), answers)
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert [line["qid"] for line in lines] == ["q1", "q2"]
+    assert lines[0] == {
+        "qid": "q1",
+        "kept": [],
+        "n_tokens": answers[0].debug.n_tokens,
+        "raw_response": "Answer: sina",
+        "parse_ok": None,
+        "invalid_cited": [],
+    }
 
 
 # --------------------------------------------------------------------------- oracle
@@ -254,6 +279,30 @@ def test_oracle_run_uses_gold_docs_as_context(data_dir, prompt_file):
     answers = pipeline.run()
     assert [a.retrieved for a in answers] == [["p1", "p3"], ["p2"]]
     assert "[p3] Cat" in FakeClient.instances[0].calls[0][1]
+
+
+def test_plain_output_has_no_citation_fields(data_dir, prompt_file):
+    write_jsonl(str(Path(data_dir) / "labels_dev.jsonl"), LABELS)
+    answers = build_pipeline(make_oracle_config(prompt_file), data_dir).run()
+    assert all(a.cited is None and a.abstained is None for a in answers)
+
+
+def test_cited_output_passes_settings_and_fills_citation_fields(data_dir, prompt_file, monkeypatch):
+    write_jsonl(str(Path(data_dir) / "labels_dev.jsonl"), LABELS)
+    reply = '{"answer": "sina", "cited": ["p1", "p2", "p9"], "abstained": false}'
+    monkeypatch.setattr(FakeClient, "response", reply)
+    config = make_oracle_config(prompt_file).model_copy(
+        update={"output_format": "cited", "max_new_tokens": 128}
+    )
+    pipeline = build_pipeline(config, data_dir)
+    assert pipeline.generator.cite
+    assert FakeClient.instances[0].max_tokens == 128
+
+    q1, q2 = pipeline.run()
+    # q1's context is its gold docs p1, p3: p2 and p9 were not shown, so they are dropped
+    assert (q1.answer, q1.cited, q1.abstained) == ("sina", ["p1"], False)
+    # q2's context is p2 only
+    assert (q2.answer, q2.cited, q2.abstained) == ("sina", ["p2"], False)
 
 
 def test_oracle_without_labels_raises(data_dir, prompt_file):
