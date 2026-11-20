@@ -7,7 +7,7 @@ models:
   embedder: BAAI/bge-small-en-v1.5
   reranker: null
 settings:
-  retrieval: {unit: passage, k: 10}   # k >= 10 required
+  retrieval: {unit: passage, method: dense, k: 10}   # k >= 10 required
   max_context_tokens: 1800
   prompt_file: prompts/strict.txt
 command: "python -c \"from mhragbench.pipeline.pipeline_generator import run_pipeline; run_pipeline('configs/dense_rag.yml')\""

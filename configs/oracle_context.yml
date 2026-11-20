@@ -7,7 +7,7 @@ models:
   embedder: null
   reranker: null
 settings:
-  retrieval: {unit: oracle, k: null} 
+  retrieval: {unit: passage, method: oracle, k: null} 
   max_context_tokens: 1800
   prompt_file: prompts/strict.txt
 command: "python -c \"from mhragbench.pipeline.pipeline_generator import run_pipeline; run_pipeline('configs/oracle_context.yml')\""
