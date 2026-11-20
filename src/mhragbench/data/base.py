@@ -1,6 +1,7 @@
+from dataclasses import dataclass, field
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Record(BaseModel):
@@ -38,6 +39,15 @@ class Label(Record):
     type: str
 
 
+@dataclass(frozen=True)
+class AnswerDebug:
+    kept: list[str]
+    n_tokens: int
+    raw_response: str
+    parse_ok: bool | None = None
+    invalid_cited: list[str] = field(default_factory=list)
+
+
 class Answer(Record):
     key_field: ClassVar[str] = "qid"
     qid: str
@@ -45,6 +55,7 @@ class Answer(Record):
     retrieved: list[str]
     cited: list[str] | None = None
     abstained: bool | None = None
+    debug: AnswerDebug | None = Field(default=None, exclude=True)
 
     @field_validator("retrieved")
     @classmethod

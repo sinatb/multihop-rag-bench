@@ -38,10 +38,14 @@ class FakeSentenceTransformer:
         self.encoded: list[str] = []
         self.encode_kwargs: dict = {}
 
-    def encode(self, text: str, **kwargs) -> np.ndarray:
-        self.encoded.append(text)
+    def encode(self, text: str | list[str], **kwargs) -> np.ndarray:
         self.encode_kwargs = kwargs
-        return np.array([3.0, 4.0], dtype=np.float64)  # float64 on purpose: embed must cast
+        self.calls = getattr(self, "calls", 0) + 1
+        texts = [text] if isinstance(text, str) else text
+        self.encoded.extend(texts)
+        # float64 on purpose: embed must cast; row i is [i + 3, 4] so rows are distinguishable
+        rows = np.array([[i + 3.0, 4.0] for i in range(len(texts))], dtype=np.float64)
+        return rows[0] if isinstance(text, str) else rows
 
 
 @pytest.fixture
@@ -64,9 +68,9 @@ def test_embedder_without_name_raises(fake_st):
         SimpleEmbedder(None)
 
 
-def test_embed_document_returns_embedded_document(fake_st):
+def test_embed_documents_returns_embedded_documents(fake_st):
     embedder = SimpleEmbedder(EMBEDDER)
-    result = embedder.embed_document(doc("doc_1", "sina is a good boy"))
+    [result] = embedder.embed_documents([doc("doc_1", "sina is a good boy")])
     assert isinstance(result, EmbeddedDocument)
     assert result.doc_id == "doc_1"
     assert result.embedding.dtype == np.float32
@@ -83,26 +87,52 @@ def test_embed_question_returns_embedded_question(fake_st):
     assert embedder.model.encoded == ["who is a good boy?"]
 
 
-@pytest.mark.parametrize("method", ["embed_document", "embed_question"])
+@pytest.mark.parametrize("method", ["embed_documents", "embed_question"])
 def test_embed_asks_for_normalised_vectors(fake_st, method):
     embedder = SimpleEmbedder(EMBEDDER)
-    item = doc("doc_1") if method == "embed_document" else question("q1")
+    item = [doc("doc_1")] if method == "embed_documents" else question("q1")
     getattr(embedder, method)(item)
     assert embedder.model.encode_kwargs["normalize_embeddings"] is True
+
+
+def test_embed_documents_is_one_batched_call(fake_st):
+    embedder = SimpleEmbedder(EMBEDDER, batch_size=16)
+    docs = [doc(f"doc_{i}", f"text {i}") for i in range(3)]
+    result = embedder.embed_documents(docs)
+    assert embedder.model.calls == 1
+    assert embedder.model.encoded == ["text 0", "text 1", "text 2"]
+    assert embedder.model.encode_kwargs["batch_size"] == 16
+    assert embedder.model.encode_kwargs["normalize_embeddings"] is True
+    # each vector goes to its own document, in order
+    assert [r.doc_id for r in result] == ["doc_0", "doc_1", "doc_2"]
+    assert [r.embedding[0] for r in result] == [3.0, 4.0, 5.0]
+    assert all(r.embedding.dtype == np.float32 for r in result)
+
+
+def test_embed_documents_with_title(fake_st):
+    embedder = SimpleEmbedder(EMBEDDER, include_title=True)
+    embedder.embed_documents([doc("doc_1", "he was born in 1961")])
+    assert embedder.model.encoded == ["doc_1: he was born in 1961"]
+
+
+def test_embed_documents_empty(fake_st):
+    embedder = SimpleEmbedder(EMBEDDER)
+    assert embedder.embed_documents([]) == []
+    assert getattr(embedder.model, "calls", 0) == 0
 
 
 @pytest.mark.slow
 def test_embed_with_real_model():
     embedder = SimpleEmbedder(EMBEDDER)
     q = embedder.embed_question(question("q", "Who directed Escape from L.A.?")).embedding
-    b = embedder.embed_document(doc("b", "Escape from L.A. was directed by John Carpenter."))
-    c = embedder.embed_document(doc("c", "Bananas are rich in potassium."))
+    texts = ["Escape from L.A. was directed by John Carpenter.", "Bananas are rich in potassium."]
+    b, c = (r.embedding for r in embedder.embed_documents([doc("b", texts[0]), doc("c", texts[1])]))
     assert q.shape == (384,)
     assert np.linalg.norm(q) == pytest.approx(1.0, abs=1e-5)
-    assert q @ b.embedding > q @ c.embedding
-
-
-# --------------------------------------------------------------------------- DenseRetriever
+    assert q @ b > q @ c
+    # batching does not change the vectors
+    [alone] = embedder.embed_documents([doc("b", texts[0])])
+    np.testing.assert_allclose(alone.embedding, b, atol=1e-5)
 
 
 class FakeEmbedder:
@@ -111,7 +141,7 @@ class FakeEmbedder:
     def __init__(self, questions: dict[str, tuple[float, ...]]) -> None:
         self.questions = questions
 
-    def embed_document(self, document: Document) -> EmbeddedDocument:
+    def embed_documents(self, documents: list[Document]) -> list[EmbeddedDocument]:
         raise AssertionError("the retriever should not embed documents")
 
     def embed_question(self, question: Question) -> EmbeddedQuestion:

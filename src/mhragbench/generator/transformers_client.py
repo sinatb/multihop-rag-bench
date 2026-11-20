@@ -16,6 +16,9 @@ class TransformersClient:
         )
         self.max_tokens = max_tokens
 
+    def count_tokens(self, text: str) -> int:
+        return len(self.tokenizer(text, add_special_tokens=False).input_ids)
+
     @torch.inference_mode()
     def complete(self, system: str, user: str) -> str:
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]

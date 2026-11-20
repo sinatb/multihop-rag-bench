@@ -1,0 +1,17 @@
+system_name: hybrid_sentence_title
+phase: 2
+split: dev
+description: "hybrid over sentences with the passage title prefixed, max-pooled to passages"
+models:
+  llm: {name: Qwen/Qwen3-8B, where: "Kaggle T4, vLLM, 4-bit AWQ", temperature: 0}
+  embedder: BAAI/bge-small-en-v1.5
+  reranker: null
+settings:
+  retrieval: {unit: sentence, method: hybrid, k: 10, include_title: true}   # hybrid: RRF k=60 over the top 100 of each
+  max_context_tokens: 1800        # caps the whole user message (passages + question), Qwen3 tokenizer
+  prompt_file: prompts/cite_abstain.txt
+  output_format: cited            # JSON reply: answer, cited, abstained
+  max_new_tokens: 128
+  masking: null
+command: "python -c \"from mhragbench.pipeline.pipeline_generator import run_pipeline; run_pipeline('configs/hybrid_sentence_title.yml')\""
+date: 2026-11-19

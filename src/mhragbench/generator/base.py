@@ -4,10 +4,6 @@ from mhragbench.data.base import Answer, Document, Question
 
 
 class LLMClient(Protocol):
-    """
-    Any LLM client (based on the run config) needs to implement this
-    """
-
     def complete(
         self,
         system: str,
@@ -16,10 +12,8 @@ class LLMClient(Protocol):
         """Complete a prompt with the LLM."""
         ...
 
+    def count_tokens(self, text: str) -> int: ...
+
 
 class Generator(Protocol):
-    """
-    Any generator (based on run config) needs to implement this
-    """
-
     def generate(self, question: Question, context: list[Document]) -> Answer: ...
