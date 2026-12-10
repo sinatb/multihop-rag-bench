@@ -1,4 +1,5 @@
 import re
+
 from mhragbench.retriever.tokenizer import Tokenizer
 
 _TRAILING_PAREN = re.compile(r"\s*\([^()]*\)\s*$")
