@@ -1,28 +1,29 @@
-from collections.abc import Iterable
-from dataclasses import dataclass
-from mhragbench.kg.normalize import normalize_entity
-from mhragbench.kg.base import Triple, Fact
-from mhragbench.data.loader import load_jsonl
 from collections import defaultdict, deque
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
+
+from mhragbench.data.loader import load_jsonl
+from mhragbench.kg.base import Fact, Triple
+from mhragbench.kg.normalize import normalize_entity
 
 
 @dataclass(frozen=True)
 class Edge:
     triple: Triple
-    neighbor: str
-    outgoing: bool
+    neighbor: str  # normalized key of the node at the other end
+    outgoing: bool  # True if this node is the triple's subject
 
 
 class KnowledgeGraph:
     def __init__(self, triples: Iterable[Triple]) -> None:
         self.triples: list[Triple] = []
-        self.adj: dict[str, list[Edge]] = defaultdict(list[Edge])
         self.names: dict[str, str] = {}
         self.subjects: set[str] = set()
+        adj: defaultdict[str, list[Edge]] = defaultdict(list)
         seen: set[Triple] = set()
 
         for t in triples:
-            if t in seen:      
+            if t in seen:  
                 continue
             seen.add(t)
             self.triples.append(t)
@@ -33,33 +34,37 @@ class KnowledgeGraph:
             self.names.setdefault(o, t.object)
             self.subjects.add(s)
 
-            self.adj[s].append(Edge(triple=t, neighbor=o, outgoing=True))
-            if o != s:             
-                self.adj[o].append(Edge(triple=t, neighbor=s, outgoing=False))
+            adj[s].append(Edge(triple=t, neighbor=o, outgoing=True))
+            if o != s:  
+                adj[o].append(Edge(triple=t, neighbor=s, outgoing=False))
+
+        self.adj: dict[str, list[Edge]] = dict(adj)
+
+    @classmethod
+    def from_jsonl(cls, path: str) -> "KnowledgeGraph":
+        return cls(load_jsonl(path, Triple))
+
+    def __len__(self) -> int:
+        return len(self.triples)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self.adj
 
     def edges(self, key: str) -> list[Edge]:
         return self.adj.get(key, [])
 
-    def __len__(self):
-        return len(self.triples)
-
-    def __contains__(self, key):
-        if key in self.names.keys():
-            return True
-        return False
-    
     def bfs(
         self,
         seeds: Iterable[str],
         hops: int,
         max_neighbors: int | None = None,
         max_triples: int | None = None,
-        exclude: frozenset[str] = (),
+        exclude: Collection[str] = (),
     ) -> list[Fact]:
         exclude = set(exclude)
         facts: list[Fact] = []
-        used: set[Triple] = set()     
-        visited: set[str] = set()     
+        used: set[Triple] = set()  # triples already returned
+        visited: set[str] = set()  # nodes already queued
         queue: deque[tuple[str, int]] = deque()
 
         for seed in seeds:
@@ -73,8 +78,19 @@ class KnowledgeGraph:
                 continue
             added = 0
             for edge in self.edges(node):
-                pass
-    
-    @classmethod
-    def from_jsonl(cls, path: str) -> "KnowledgeGraph":
-        return cls(load_jsonl(path=path, model=Triple))
+                if max_neighbors is not None and added >= max_neighbors:
+                    break
+                triple = edge.triple
+                if triple.source_doc_id in exclude or triple in used:
+                    continue
+
+                used.add(triple)
+                facts.append(Fact(triple=triple, hop_n=depth + 1))
+                added += 1
+                if max_triples is not None and len(facts) >= max_triples:
+                    return facts
+
+                if edge.neighbor in self.subjects and edge.neighbor not in visited:
+                    visited.add(edge.neighbor)
+                    queue.append((edge.neighbor, depth + 1))
+        return facts
