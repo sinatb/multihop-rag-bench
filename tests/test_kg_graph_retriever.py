@@ -1,4 +1,4 @@
-"""Tests for `GraphRetriever` (mhragbench/kg/graph_retriever.py): the graph as a retriever.
+"""Tests for `GraphRetriever` (mhragbench/retriever/graph_retriever.py): the graph as a retriever.
 
 These tests are written before the code (TDD). They pin down this API:
 
@@ -38,9 +38,9 @@ from mhragbench.data.base import Document, Label, Question
 from mhragbench.data.loader import BaseIndex, load_jsonl
 from mhragbench.kg.base import Fact, Triple
 from mhragbench.kg.graph import KnowledgeGraph
-from mhragbench.kg.graph_retriever import GraphRetriever
 from mhragbench.kg.linking import EntityLinker
 from mhragbench.retriever.fusion import HybridRetriever
+from mhragbench.retriever.graph_retriever import GraphRetriever
 
 PACK = Path(__file__).resolve().parents[1] / "data" / "course_pack_v1"
 

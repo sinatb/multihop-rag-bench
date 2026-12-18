@@ -21,6 +21,6 @@ def rank_facts(facts: Sequence[Fact], question: str) -> list[Fact]:
 
     def key(fact: Fact) -> tuple[int, int]:
         shared = len(set(_WORDS.tokenize(fact.triple.relation)) & question_words)
-        return fact.hop_n, -shared  
-    
+        return fact.hop_n, -shared
+
     return sorted(facts, key=key)

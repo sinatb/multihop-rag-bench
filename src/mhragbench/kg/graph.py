@@ -23,7 +23,7 @@ class KnowledgeGraph:
         seen: set[Triple] = set()
 
         for t in triples:
-            if t in seen:  
+            if t in seen:
                 continue
             seen.add(t)
             self.triples.append(t)
@@ -35,7 +35,7 @@ class KnowledgeGraph:
             self.subjects.add(s)
 
             adj[s].append(Edge(triple=t, neighbor=o, outgoing=True))
-            if o != s:  
+            if o != s:
                 adj[o].append(Edge(triple=t, neighbor=s, outgoing=False))
 
         self.adj: dict[str, list[Edge]] = dict(adj)
