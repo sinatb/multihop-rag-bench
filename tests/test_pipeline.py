@@ -261,6 +261,8 @@ def test_save_debug_writes_one_line_per_answer(data_dir, prompt_file, tmp_path):
         "raw_response": "Answer: sina",
         "parse_ok": None,
         "invalid_cited": [],
+        "facts": [],
+        "seeds": [],
     }
 
 
