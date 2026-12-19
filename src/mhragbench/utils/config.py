@@ -106,3 +106,28 @@ def parse_config(path: str) -> LLMConfig:
         masking=data["settings"].get("masking"),
         graph=None if graph is None else GraphConfig(**graph),
     )
+
+
+class ExtractionConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    system_name: str
+    model_name: str
+    subset_file: str
+    corpus_file: str
+    prompt_file: str
+    max_new_tokens: int = Field(default=512, ge=1)
+
+
+def parse_extraction_config(path: str) -> ExtractionConfig:
+    with open(path, encoding="utf-8") as file:
+        data = yaml.safe_load(file)
+    settings = data["settings"]
+    return ExtractionConfig(
+        system_name=data["system_name"],
+        model_name=data["models"]["llm"]["name"],
+        subset_file=settings["subset_file"],
+        corpus_file=settings["corpus_file"],
+        prompt_file=settings["prompt_file"],
+        max_new_tokens=settings.get("max_new_tokens", 512),
+    )
