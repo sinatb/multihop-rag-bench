@@ -1,0 +1,24 @@
+system_name: graph_only
+phase: 3
+split: dev
+description: "ablation of graph_rag: graph retrieval alone (no dense/BM25 fusion); everything else identical"
+models:
+  llm: {name: Qwen/Qwen3-8B, where: "Kaggle T4, transformers, bitsandbytes 4-bit NF4", temperature: 0}
+  embedder: null                  # no dense retrieval in this ablation
+  reranker: null
+settings:
+  retrieval: {unit: passage, method: graph, k: 10, include_title: false}   # graph provenance only: may return fewer than k passages
+  max_context_tokens: 1800        # caps the whole user message (facts + passages + question), Qwen3 tokenizer
+  prompt_file: prompts/graph_cite_abstain.txt
+  output_format: cited            # JSON reply: answer, cited, abstained
+  max_new_tokens: 128
+  masking: null
+  graph:
+    kg_path: data/course_pack_v1/silver_kg.jsonl
+    hops: 2                       # film -> director -> director's birth date
+    max_neighbors: 20             # new facts per expanded node
+    max_triples: 60               # facts per question
+    max_fact_tokens: 600          # of the 1800; passages get the rest
+    fuse_with_hybrid: false
+command: "python -c \"from mhragbench.pipeline.pipeline_generator import run_pipeline; run_pipeline('configs/graph_only.yml')\""
+date: 2026-12-19

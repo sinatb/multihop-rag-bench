@@ -1,0 +1,24 @@
+system_name: graph_rag
+phase: 3
+split: dev
+description: "silver-KG traversal (entity linking, 2-hop BFS) fused with dense + BM25 by RRF; verbalized facts and passages share the token budget; citation and abstention"
+models:
+  llm: {name: Qwen/Qwen3-8B, where: "Kaggle T4, transformers, bitsandbytes 4-bit NF4", temperature: 0}
+  embedder: BAAI/bge-small-en-v1.5
+  reranker: null
+settings:
+  retrieval: {unit: passage, method: graph, k: 10, include_title: false}   # RRF k=60 over the top 100 of dense, BM25 and graph
+  max_context_tokens: 1800        # caps the whole user message (facts + passages + question), Qwen3 tokenizer
+  prompt_file: prompts/graph_cite_abstain.txt
+  output_format: cited            # JSON reply: answer, cited, abstained
+  max_new_tokens: 128
+  masking: null
+  graph:
+    kg_path: data/course_pack_v1/silver_kg.jsonl
+    hops: 2                       # film -> director -> director's birth date
+    max_neighbors: 20             # new facts per expanded node
+    max_triples: 60               # facts per question
+    max_fact_tokens: 600          # of the 1800; passages get the rest
+    fuse_with_hybrid: true
+command: "python -c \"from mhragbench.pipeline.pipeline_generator import run_pipeline; run_pipeline('configs/graph_rag.yml')\""
+date: 2026-12-19

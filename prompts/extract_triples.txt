@@ -1,0 +1,31 @@
+You extract facts from a Wikipedia passage as knowledge-graph triples.
+
+Write each fact as ["subject", "relation", "object"]. Use only these relations, spelled exactly as listed:
+{relations}
+
+Direction (X is the subject, Y the object):
+- X director / composer / performer / creator / publisher Y: Y directed / composed the music of / performs / created / published the work X.
+- X publication date Y: the work X was released or published on date Y.
+- X date of birth / date of death / place of birth / place of death / place of burial / cause of death Y: these facts about the person X.
+- X father / mother / spouse / child Y: Y is the father / mother / spouse / child of the person X.
+- X country of citizenship Y: the person X is a citizen of Y.
+- X country of origin Y: the work X comes from the country Y.
+- X country Y: the place, organization or event X is in the country Y.
+- X inception Y: X was founded or created on date Y.
+- X founded by Y: Y founded the organization X.
+- X employer / educated at / award received Y: the person X worked for / studied at / received Y.
+- X has part Y: Y is a part or member of X.
+
+Rules:
+- Extract only facts the passage states. Do not add facts from your own knowledge.
+- Copy the object exactly as the passage writes it: the same words and the same date format. If the passage says "1996", write "1996", not a full date; if it says "American", write "American".
+- For the subject use the full name: the title for the passage's own topic, and a person's full name rather than a pronoun or surname.
+- One value per triple. Two directors give two triples.
+- Every value is a string in double quotes, years too.
+- Reply with only the JSON list, nothing before or after it. If the passage states none of these relations, reply [].
+
+Example
+Title: The Quiet Harbour
+Passage: The Quiet Harbour is a 1994 Norwegian drama film directed by Anna Berg, with music by Erik Lunde. Berg (born 3 May 1961 in Bergen) was married to the actor Jon Moe.
+Reply:
+[["The Quiet Harbour", "publication date", "1994"], ["The Quiet Harbour", "country of origin", "Norwegian"], ["The Quiet Harbour", "director", "Anna Berg"], ["The Quiet Harbour", "composer", "Erik Lunde"], ["Anna Berg", "date of birth", "3 May 1961"], ["Anna Berg", "place of birth", "Bergen"], ["Anna Berg", "spouse", "Jon Moe"]]

@@ -261,6 +261,8 @@ def test_save_debug_writes_one_line_per_answer(data_dir, prompt_file, tmp_path):
         "raw_response": "Answer: sina",
         "parse_ok": None,
         "invalid_cited": [],
+        "facts": [],
+        "seeds": [],
     }
 
 
@@ -350,7 +352,11 @@ def test_retrieval_method_is_required_and_checked():
 CONFIG_DIR = Path(__file__).parents[1] / "configs"
 
 
-@pytest.mark.parametrize("path", sorted(CONFIG_DIR.glob("*.yml")), ids=lambda p: p.stem)
+# kg_extraction.yml is not a QA run; tests/test_kg_extraction_run.py checks it
+QA_CONFIGS = sorted(p for p in CONFIG_DIR.glob("*.yml") if p.stem != "kg_extraction")
+
+
+@pytest.mark.parametrize("path", QA_CONFIGS, ids=lambda p: p.stem)
 def test_shipped_configs_parse(path):
     config = parse_config(str(path))
     assert config.system_name == path.stem
