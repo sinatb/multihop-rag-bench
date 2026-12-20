@@ -46,6 +46,8 @@ class AnswerDebug:
     raw_response: str
     parse_ok: bool | None = None
     invalid_cited: list[str] = field(default_factory=list)
+    facts: list[str] = field(default_factory=list)
+    seeds: list[str] = field(default_factory=list)
 
 
 class Answer(Record):

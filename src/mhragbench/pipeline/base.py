@@ -34,6 +34,7 @@ class Pipeline(ABC):
             context_limit=config.max_context_tokens,
             cite=config.output_format == "cited",
             max_new_tokens=config.max_new_tokens,
+            fact_limit=None if config.graph is None else config.graph.max_fact_tokens,
         )
 
         self.embedder = None
